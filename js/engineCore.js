@@ -1,7 +1,7 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.7.1 (日英完全対応・英語辞書クォート構文エラー修正)
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.7.2 (NPC常時足踏みアニメーション・安全ランダム歩行対応)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
@@ -2479,7 +2479,7 @@
     state.player.ignoreRepeatMoveKeys = true;
     MOVE_KEY_CODES.forEach(k => { state.keys[k] = false; });
 
-    state.npcsRuntime = (mapRec.npcs || []).map(def => ({
+    state.npcsRuntime = (mapRec.npcs || []).map((def, idx) => ({
       def,
       x: def.x, y: def.y,
       homeX: def.x, homeY: def.y,
@@ -2487,8 +2487,11 @@
       fromX: def.x, fromY: def.y,
       dir: def.dir || 'down',
       wander: !!def.wander,
+      wanderRadius: Math.max(1, Math.floor(Number(def.wanderRadius) || 3)),
+      idleWalk: def.idleWalk !== false,
+      animPhase: (idx * 17) % 56,
       moving: false, moveProg: 0, stepCount: 0,
-      waitTick: 40 + Math.floor(Math.random() * 60)
+      waitTick: 25 + Math.floor(Math.random() * 55)
     }));
 
     audio.syncSceneBgm();
@@ -2526,10 +2529,20 @@
 
     for (const npc of state.npcsRuntime) {
       const nst = resolveNpcState(npc.def);
-      if (nst.visible && npc.x === x && npc.y === y) return false;
+      if (!nst.visible) continue;
+      if (npc.x === x && npc.y === y) return false;
+      if (isNpc && npc.moving && npc.fromX === x && npc.fromY === y) return false;
     }
 
-    if (isNpc && state.player.x === x && state.player.y === y) return false;
+    if (isNpc) {
+      if (state.player.x === x && state.player.y === y) return false;
+      if (state.player.moving && state.player.fromX === x && state.player.fromY === y) return false;
+      if (mapRec.spawnFromParent && mapRec.spawnFromParent.x === x && mapRec.spawnFromParent.y === y) return false;
+      if ((mapRec.exitTiles || []).some(e => e.x === x && e.y === y)) return false;
+      if ((mapRec.childrenEntries || []).some(c => c.x === x && c.y === y)) return false;
+      if ((mapRec.warps || []).some(w => w.x === x && w.y === y)) return false;
+      if ((mapRec.waypoints || []).some(w => w.x === x && w.y === y)) return false;
+    }
     return true;
   }
 
@@ -2645,6 +2658,14 @@
       return nst.visible && n.x === tx && n.y === ty;
     });
     if (npc) {
+      if (npc.moving) {
+        npc.moving = false;
+        npc.moveProg = 0;
+        npc.rx = npc.x;
+        npc.ry = npc.y;
+        npc.fromX = npc.x;
+        npc.fromY = npc.y;
+      }
       if (state.player.x < npc.x) npc.dir = 'left';
       else if (state.player.x > npc.x) npc.dir = 'right';
       else if (state.player.y < npc.y) npc.dir = 'up';
@@ -2728,23 +2749,40 @@
       const nst = resolveNpcState(npc.def);
       if (!nst.visible || !npc.wander || state.eventRunning || state.dialog.active || state.battle.active || state.ui.activeModal) continue;
       if (npc.moving) {
-        npc.moveProg += 0.08;
+        npc.moveProg += 0.06;
         const p = Math.min(1, npc.moveProg);
         npc.rx = npc.fromX + (npc.x - npc.fromX) * p;
         npc.ry = npc.fromY + (npc.y - npc.fromY) * p;
-        if (p >= 1) { npc.moving = false; npc.moveProg = 0; npc.waitTick = 45 + Math.floor(Math.random() * 80); }
+        if (p >= 1) {
+          npc.moving = false;
+          npc.moveProg = 0;
+          npc.waitTick = 35 + Math.floor(Math.random() * 65);
+        }
       } else {
         npc.waitTick--;
         if (npc.waitTick <= 0) {
           const dirs = ['up', 'down', 'left', 'right'];
-          const d = dirs[Math.floor(Math.random() * 4)];
-          const dx = d === 'left' ? -1 : (d === 'right' ? 1 : 0);
-          const dy = d === 'up' ? -1 : (d === 'down' ? 1 : 0);
-          const nx = npc.x + dx, ny = npc.y + dy;
-          if (Math.abs(nx - npc.homeX) <= 3 && Math.abs(ny - npc.homeY) <= 3 && canPass(mapRec, nx, ny, true)) {
-            npc.dir = d; npc.fromX = npc.x; npc.fromY = npc.y;
-            npc.x = nx; npc.y = ny; npc.moving = true; npc.moveProg = 0; npc.stepCount++;
-          } else npc.waitTick = 30;
+          for (let i = dirs.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
+          }
+          const rad = npc.wanderRadius || 3;
+          let moved = false;
+          for (const d of dirs) {
+            const dx = d === 'left' ? -1 : (d === 'right' ? 1 : 0);
+            const dy = d === 'up' ? -1 : (d === 'down' ? 1 : 0);
+            const nx = npc.x + dx, ny = npc.y + dy;
+            if (Math.abs(nx - npc.homeX) <= rad && Math.abs(ny - npc.homeY) <= rad && canPass(mapRec, nx, ny, true)) {
+              npc.dir = d; npc.fromX = npc.x; npc.fromY = npc.y;
+              npc.x = nx; npc.y = ny; npc.moving = true; npc.moveProg = 0; npc.stepCount++;
+              moved = true;
+              break;
+            }
+          }
+          if (!moved) {
+            npc.dir = dirs[0];
+            npc.waitTick = 35 + Math.floor(Math.random() * 45);
+          }
         }
       }
     }
@@ -2790,7 +2828,7 @@
     return false;
   }
 
-  function drawPaperDollAt(ctx, px, py, appearance, equipment, dir, moving, stepCount, moveProg) {
+  function drawPaperDollAt(ctx, px, py, appearance, equipment, dir, moving, stepCount, moveProg, opts = null) {
     const sheet = getPaperDollSheet(appearance, equipment);
     const rowMap = { down: 0, left: 1, right: 2, up: 3 };
     const row = rowMap[dir] ?? 0;
@@ -2798,6 +2836,8 @@
     if (moving) {
       const sub = moveProg < 0.55 ? 0 : 1;
       col = ((stepCount % 2) * 2 + sub) % 4;
+    } else if (opts && opts.idleWalk) {
+      col = Math.floor((state.animTick + (opts.animPhase || 0)) / 14) % 4;
     }
     if (sheet) {
       const cellW = sheet.width / 4;
@@ -2925,7 +2965,7 @@
         draw: () => {
           const sx = Math.round(npc.rx * TILE_PX - camX);
           const sy = Math.round(npc.ry * TILE_PX - camY);
-          drawPaperDollAt(ctx, sx, sy, nst.appearance, null, npc.dir, npc.moving, npc.stepCount, npc.moveProg);
+          drawPaperDollAt(ctx, sx, sy, nst.appearance, null, npc.dir, npc.moving, npc.stepCount, npc.moveProg, { idleWalk: npc.idleWalk, animPhase: npc.animPhase });
         }
       });
     }
