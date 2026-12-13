@@ -327,6 +327,7 @@
           <optgroup data-i18n-label="grpTiles" label="🗺️ 地形タイルシート (48×48単位)">
             <option value="tile_overworld" data-i18n="opt_tile_overworld">フィールド 4×2 → assets/tiles/overworld_48.png (192×96)</option>
             <option value="tile_town" data-i18n="opt_tile_town">街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)</option>
+            <option value="tile_town_ext" data-i18n="opt_tile_town_ext">拡張街・建物 4×4 → assets/tiles/tile_town_ext.png (192×192)</option>
             <option value="tile_custom" data-i18n="opt_tile_custom">カスタムタイル (48×48 × 任意列×行・元ファイル名)</option>
           </optgroup>
           <optgroup data-i18n-label="grpPortraits" label="🎭 上半身立ち絵 (バストアップ)">
@@ -575,6 +576,7 @@
         grpTiles: '🗺️ 地形タイルシート (48×48単位)',
         opt_tile_overworld: 'フィールド 4×2 → assets/tiles/overworld_48.png (192×96)',
         opt_tile_town: '街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)',
+        opt_tile_town_ext: '拡張街・建物 4×4 → assets/tiles/tile_town_ext.png (192×192)',
         opt_tile_custom: 'カスタムタイル (48×48 × 任意列×行・元ファイル名)',
         grpPortraits: '🎭 上半身立ち絵 (バストアップ)',
         opt_port_hero: '主人公立ち絵 → assets/portraits/hero_bust.png (320×400)',
@@ -600,7 +602,7 @@
         interpSmooth: '高画質スムーズ (AI画像縮小に推奨)',
         interpPixel: 'ニアレスト (ドット絵クッキリ)',
         removeWhiteHtml: '<strong>白背景を自動透過</strong>（外周から繋がる白を除去）',
-        tileObjOnlyHtml: '<strong>タイル下段オブジェクトのみ透過</strong>（Col 2〜4の家・宝箱・柵・魔法陣等だけ透過し、上段の草原・海・雪山は保護）',
+        tileObjOnlyHtml: '<strong>タイル2段目オブジェクトのみ透過</strong>（Row 2・Col 2〜4の宝箱・柵・魔法陣等だけ透過し、地形・建物・屋根は保護／4×2・4×4両対応）',
         thresholdLabel: '白透過のしきい値（フチ残り除去の強さ）',
         scaleLabel: '拡大・縮小微調整 (%)',
         offXLabel: '横位置ズレ補正 X',
@@ -676,6 +678,7 @@
         grpTiles: '🗺️ Terrain Tilesets (48×48 tiles)',
         opt_tile_overworld: 'Overworld 4×2 → assets/tiles/overworld_48.png (192×96)',
         opt_tile_town: 'Town / Dungeon 4×2 → assets/tiles/town_48.png (192×96)',
+        opt_tile_town_ext: 'Extended Town & Buildings 4×4 → assets/tiles/tile_town_ext.png (192×192)',
         opt_tile_custom: 'Custom Tileset (48×48 × custom cols×rows · Keep filename)',
         grpPortraits: '🎭 Bust Portraits',
         opt_port_hero: 'Hero Portrait → assets/portraits/hero_bust.png (320×400)',
@@ -701,7 +704,7 @@
         interpSmooth: 'High-Quality Smooth (Best for AI art)',
         interpPixel: 'Nearest-Neighbor (Crisp Pixel Art)',
         removeWhiteHtml: '<strong>Auto-remove white background</strong> (Flood-fill outer white pixels)',
-        tileObjOnlyHtml: '<strong>Transparent bottom-row objects only</strong> (Removes white on Col 2–4 houses/chests/fences/circles while protecting top-row terrain)',
+        tileObjOnlyHtml: '<strong>Transparent Row-2 objects only</strong> (Removes white on Row 2, Col 2–4 chests/fences/circles while protecting terrain, roofs & walls; supports 4×2 & 4×4)',
         thresholdLabel: 'White Removal Threshold (Edge Cleanup)',
         scaleLabel: 'Scale Fine-Tuning (%)',
         offXLabel: 'Horizontal Offset X',
@@ -819,6 +822,7 @@
 
       tile_overworld:{ w: 192,  h: 96,  path: 'assets/tiles/overworld_48.png',            fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2, useOrigName: false },
       tile_town:     { w: 192,  h: 96,  path: 'assets/tiles/town_48.png',                 fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2, useOrigName: false },
+      tile_town_ext: { w: 192,  h: 192, path: 'assets/tiles/tile_town_ext.png',           fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 4, useOrigName: false },
       tile_custom:   { w: 384,  h: 192, path: 'assets/tiles/custom_tiles_48.png',         fit: 'stretch', interp: 'smooth', removeWhite: false, tileObjOnly: false, guide: 'tile',      cols: 8, rows: 4, useOrigName: true  },
 
       port_hero:     { w: 320,  h: 400, path: 'assets/portraits/hero_bust.png',           fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1, useOrigName: false },
@@ -1038,10 +1042,12 @@
         const p = getCurrentPreset();
 
         if (tileObjOnly && p.guide === 'tile' && outW >= 192 && outH >= 96) {
-          // 4x2 タイルの下段 Col 1, 2, 3（家・洞窟・クリスタル／宝箱・柵・魔法陣）のみセル単位で透過
-          const cw = outW / 4;
-          const ch = outH / 2;
-          for (let col = 1; col < 4; col++) {
+          // タイル2段目（Row 1）の Col 1, 2, 3（家・洞窟・クリスタル／宝箱・柵・魔法陣）のみセル単位で透過（4x2・4x4両対応）
+          const cols = Math.max(4, Math.round(outW / 48));
+          const rows = Math.max(2, Math.round(outH / 48));
+          const cw = outW / cols;
+          const ch = outH / rows;
+          for (let col = 1; col < Math.min(4, cols); col++) {
             floodFillWhiteRegion(d, outW, outH, col * cw, ch, cw, ch, threshold);
           }
         } else if (p.guide === 'paperdoll') {
@@ -1313,6 +1319,7 @@
           // 固定プリセット選択中のみ、元ファイル名からデフォルトプリセットを自動推測
           const low = file.name.toLowerCase();
           if (low.includes('overworld')) el('presetSelect').value = 'tile_overworld';
+          else if (low.includes('town_ext')) el('presetSelect').value = 'tile_town_ext';
           else if (low.includes('town')) el('presetSelect').value = 'tile_town';
           else if (low.includes('body_human_m')) el('presetSelect').value = 'pd_body_m';
           else if (low.includes('body_human_f')) el('presetSelect').value = 'pd_body_f';
