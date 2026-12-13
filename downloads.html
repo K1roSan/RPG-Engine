@@ -217,45 +217,47 @@
 </head>
 <body>
   <header>
-    <div class="brand">⚔️ Open JSON <span>RPG Engine</span> — 素材・JSONダウンロード</div>
+    <div class="brand" data-i18n-html="brandHtml">⚔️ Open JSON <span>RPG Engine</span> — 素材・JSONダウンロード</div>
     <div class="top-actions">
-      <a class="btn gold" href="./index.html">▶ ゲームを遊ぶ</a>
-      <button class="btn primary" onclick="downloadZip('all')">📦 全素材＋JSONをZIP保存</button>
+      <a class="btn gold" href="./index.html" data-i18n="navPlay">▶ ゲームを遊ぶ</a>
+      <a class="btn" href="./converter.html" data-i18n="navConverter">📐 素材コンバーター</a>
+      <button class="btn primary" onclick="downloadZip('all')" data-i18n="btnZipAllTop">📦 全素材＋JSONをZIP保存</button>
+      <button id="btn-lang" class="btn" type="button" onclick="toggleLanguage()">🌐 EN</button>
     </div>
   </header>
 
   <main>
     <section class="hero">
-      <h1>デフォルトゲームの画像・音声・魔法GIF・ストーリーJSON</h1>
-      <p>
+      <h1 data-i18n="heroTitle">デフォルトゲームの画像・音声・魔法GIF・ストーリーJSON</h1>
+      <p data-i18n-html="heroDescHtml">
         各素材のプレビュー・試聴・個別ダウンロード、およびフォルダ構造を保ったままのZIP一括保存ができます。
         GitHubの <code>assets/</code> フォルダ内の同名ファイルを差し替えると、ゲーム本体とこのページの両方に即反映されます。
       </p>
       <div class="bulk-bar">
-        <button class="btn primary" onclick="downloadZip('all')">📦 全ファイル一括ZIP</button>
-        <button class="btn" onclick="downloadZip('images')">🖼️ 画像一式ZIP</button>
-        <button class="btn" onclick="downloadZip('effects')">✨ 魔法GIF一式ZIP</button>
-        <button class="btn" onclick="downloadZip('audio')">🎵 BGM/SE一式ZIP</button>
-        <button class="btn" onclick="downloadZip('json')">📜 ストーリーJSON一式ZIP</button>
+        <button class="btn primary" onclick="downloadZip('all')" data-i18n="bulkAll">📦 全ファイル一括ZIP</button>
+        <button class="btn" onclick="downloadZip('images')" data-i18n="bulkImages">🖼️ 画像一式ZIP</button>
+        <button class="btn" onclick="downloadZip('effects')" data-i18n="bulkEffects">✨ 魔法GIF一式ZIP</button>
+        <button class="btn" onclick="downloadZip('audio')" data-i18n="bulkAudio">🎵 BGM/SE一式ZIP</button>
+        <button class="btn" onclick="downloadZip('json')" data-i18n="bulkJson">📜 ストーリーJSON一式ZIP</button>
         <span id="zip-status"></span>
       </div>
     </section>
 
     <section class="converter">
-      <div class="card-title">📐 高品質画像の「エンジン規格サイズ＆ファイル名」自動変換ツール</div>
-      <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);">
+      <div class="card-title" data-i18n="convTitle">📐 高品質画像の「エンジン規格サイズ＆ファイル名」自動変換ツール</div>
+      <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);" data-i18n-html="convDescHtml">
         AIで作成した立ち絵やモンスター画像を下のプルダウンで選んで読み込むと、透過背景を保ったまま規格サイズ・正確なファイル名で保存できます（そのままGitHubの <code>assets/</code> へ上書きアップロード可能）。
       </p>
       <div class="converter-row">
         <select id="conv-preset">
-          <option value="hero_bust.png|320|400|bottom">主人公立ち絵 → hero_bust.png (320×400)</option>
-          <option value="guard_bust.png|320|400|bottom">騎士立ち絵 → guard_bust.png (320×400)</option>
-          <option value="guild_master_sheet.png|640|400|bottom">ギルド長2表情シート → guild_master_sheet.png (640×400)</option>
-          <option value="slime.png|128|128|center">スライム → slime.png (128×128)</option>
-          <option value="goblin.png|128|128|center">ゴブリン → goblin.png (128×128)</option>
+          <option value="hero_bust.png|320|400|bottom" data-i18n="convHero">主人公立ち絵 → hero_bust.png (320×400)</option>
+          <option value="guard_bust.png|320|400|bottom" data-i18n="convGuard">騎士立ち絵 → guard_bust.png (320×400)</option>
+          <option value="guild_master_sheet.png|640|400|bottom" data-i18n="convGm">ギルド長2表情シート → guild_master_sheet.png (640×400)</option>
+          <option value="slime.png|128|128|center" data-i18n="convSlime">スライム → slime.png (128×128)</option>
+          <option value="goblin.png|128|128|center" data-i18n="convGoblin">ゴブリン → goblin.png (128×128)</option>
         </select>
         <input type="file" id="conv-file" accept="image/*" />
-        <button class="btn primary" id="conv-dl" disabled>⬇️ 変換してPNG保存</button>
+        <button class="btn primary" id="conv-dl" disabled data-i18n="convDlBtn">⬇️ 変換してPNG保存</button>
       </div>
       <div id="conv-preview" style="display:none;">
         <canvas id="conv-canvas"></canvas>
@@ -263,35 +265,35 @@
       </div>
     </section>
 
-    <h2><span>📜 デフォルトストーリー JSON</span></h2>
+    <h2><span data-i18n="secJson">📜 デフォルトストーリー JSON</span></h2>
     <div id="grid-json" class="grid"></div>
 
-    <h2><span>✨ 戦闘用 魔法GIFアニメーション</span></h2>
+    <h2><span data-i18n="secEffects">✨ 戦闘用 魔法GIFアニメーション</span></h2>
     <div id="grid-effects" class="grid"></div>
 
-    <h2><span>🎵 BGM・効果音（WAV）</span></h2>
+    <h2><span data-i18n="secAudio">🎵 BGM・効果音（WAV）</span></h2>
     <div id="grid-audio" class="grid"></div>
 
-    <h2><span>🧑‍🎨 上半身立ち絵（ポートレート）</span></h2>
+    <h2><span data-i18n="secPortraits">🧑‍🎨 上半身立ち絵（ポートレート）</span></h2>
     <div id="grid-portraits" class="grid"></div>
 
-    <h2><span>👾 モンスター画像</span></h2>
+    <h2><span data-i18n="secMonsters">👾 モンスター画像</span></h2>
     <div id="grid-monsters" class="grid"></div>
 
-    <h2><span>👕 ペーパードール着せ替え素材（256×256・4×4規格）</span></h2>
+    <h2><span data-i18n="secPaperdoll">👕 ペーパードール着せ替え素材（256×256・4×4規格）</span></h2>
     <div id="grid-paperdoll" class="grid"></div>
 
-    <h2><span>🗺️ 地形タイルシート（48×48グリッド）</span></h2>
+    <h2><span data-i18n="secTiles">🗺️ 地形タイルシート（48×48グリッド）</span></h2>
     <div id="grid-tiles" class="grid"></div>
   </main>
 
   <div id="json-modal" class="modal-bg" onclick="if(event.target===this) closeModal()">
     <div class="modal">
       <div class="modal-head">
-        <strong id="modal-title">JSON プレビュー</strong>
+        <strong id="modal-title" data-i18n="modalDefaultTitle">JSON プレビュー</strong>
         <div style="display:flex; gap:8px;">
-          <button class="btn small" onclick="copyModalJson()">📋 コピー</button>
-          <button class="btn small" onclick="closeModal()">✕ 閉じる</button>
+          <button class="btn small" onclick="copyModalJson()" data-i18n="btnCopy">📋 コピー</button>
+          <button class="btn small" onclick="closeModal()" data-i18n="btnClose">✕ 閉じる</button>
         </div>
       </div>
       <pre id="modal-code"></pre>
@@ -299,47 +301,157 @@
   </div>
 
   <script>
+    const LANG_STORAGE_KEY = "open_json_rpg_lang_v1";
+    const I18N = {
+      ja: {
+        pageTitle: "Open JSON RPG Engine — デフォルト素材・JSON ダウンロード",
+        langBtn: "🌐 EN",
+        brandHtml: "⚔️ Open JSON <span>RPG Engine</span> — 素材・JSONダウンロード",
+        navPlay: "▶ ゲームを遊ぶ",
+        navConverter: "📐 素材コンバーター",
+        btnZipAllTop: "📦 全素材＋JSONをZIP保存",
+        heroTitle: "デフォルトゲームの画像・音声・魔法GIF・ストーリーJSON",
+        heroDescHtml: "各素材のプレビュー・試聴・個別ダウンロード、およびフォルダ構造を保ったままのZIP一括保存ができます。GitHubの <code>assets/</code> フォルダ内の同名ファイルを差し替えると、ゲーム本体とこのページの両方に即反映されます。",
+        bulkAll: "📦 全ファイル一括ZIP",
+        bulkImages: "🖼️ 画像一式ZIP",
+        bulkEffects: "✨ 魔法GIF一式ZIP",
+        bulkAudio: "🎵 BGM/SE一式ZIP",
+        bulkJson: "📜 ストーリーJSON一式ZIP",
+        convTitle: "📐 高品質画像の「エンジン規格サイズ＆ファイル名」自動変換ツール",
+        convDescHtml: "AIで作成した立ち絵やモンスター画像を下のプルダウンで選んで読み込むと、透過背景を保ったまま規格サイズ・正確なファイル名で保存できます（そのままGitHubの <code>assets/</code> へ上書きアップロード可能）。",
+        convHero: "主人公立ち絵 → hero_bust.png (320×400)",
+        convGuard: "騎士立ち絵 → guard_bust.png (320×400)",
+        convGm: "ギルド長2表情シート → guild_master_sheet.png (640×400)",
+        convSlime: "スライム → slime.png (128×128)",
+        convGoblin: "ゴブリン → goblin.png (128×128)",
+        convDlBtn: "⬇️ 変換してPNG保存",
+        convInfo: "出力設定：{fname}（{w}×{h}px 透過PNG）",
+        secJson: "📜 デフォルトストーリー JSON",
+        secEffects: "✨ 戦闘用 魔法GIFアニメーション",
+        secAudio: "🎵 BGM・効果音（WAV）",
+        secPortraits: "🧑‍🎨 上半身立ち絵（ポートレート）",
+        secMonsters: "👾 モンスター画像",
+        secPaperdoll: "👕 ペーパードール着せ替え素材（256×256・4×4規格）",
+        secTiles: "🗺️ 地形タイルシート（48×48グリッド）",
+        modalDefaultTitle: "JSON プレビュー",
+        btnCopy: "📋 コピー",
+        btnClose: "✕ 閉じる",
+        btnSave: "⬇️ 保存",
+        btnPreview: "👁️ 中身を見る",
+        btnPlay: "▶ 遊ぶ",
+        btnSaveGif: "⬇️ GIF保存",
+        btnReplay: "🔄 再再生",
+        btnSaveWav: "⬇️ WAV保存",
+        btnSavePng: "⬇️ PNG保存",
+        errFetch: "取得失敗: {path}",
+        copiedAlert: "JSONをコピーしました！",
+        zipFetching: "取得中 ({cur}/{total}): {path}",
+        zipFailed: "ファイルを取得できませんでした。",
+        zipDone: "完了！ {n}ファイルをZIP保存しました。"
+      },
+      en: {
+        pageTitle: "Open JSON RPG Engine — Default Assets & JSON Downloads",
+        langBtn: "🌐 日本語",
+        brandHtml: "⚔️ Open JSON <span>RPG Engine</span> — Assets & JSON Downloads",
+        navPlay: "▶ Play Game",
+        navConverter: "📐 Asset Converter",
+        btnZipAllTop: "📦 Download All as ZIP",
+        heroTitle: "Default Game Images, Audio, Magic GIFs & Story JSONs",
+        heroDescHtml: "Preview, listen to, or download individual assets—or save everything as a ZIP with the exact folder structure intact. Replacing files of the same name in GitHub's <code>assets/</code> folder updates both the game and this page immediately.",
+        bulkAll: "📦 All Files ZIP",
+        bulkImages: "🖼️ Images ZIP",
+        bulkEffects: "✨ Magic GIFs ZIP",
+        bulkAudio: "🎵 BGM/SE ZIP",
+        bulkJson: "📜 Story JSONs ZIP",
+        convTitle: "📐 Quick Spec-Size & Filename Converter for High-Res Images",
+        convDescHtml: "Pick a target slot below and load an AI-generated portrait or monster image to export it with transparent background, exact spec dimensions, and ready-to-upload filename for GitHub <code>assets/</code>.",
+        convHero: "Hero Portrait → hero_bust.png (320×400)",
+        convGuard: "Knight Portrait → guard_bust.png (320×400)",
+        convGm: "Guild Master 2-Expr Sheet → guild_master_sheet.png (640×400)",
+        convSlime: "Slime → slime.png (128×128)",
+        convGoblin: "Goblin → goblin.png (128×128)",
+        convDlBtn: "⬇️ Convert & Save PNG",
+        convInfo: "Output: {fname} ({w}×{h}px Transparent PNG)",
+        secJson: "📜 Default Story JSONs",
+        secEffects: "✨ Battle Magic GIF Animations",
+        secAudio: "🎵 BGM & Sound Effects (WAV)",
+        secPortraits: "🧑‍🎨 Bust Portraits",
+        secMonsters: "👾 Monster Sprites",
+        secPaperdoll: "👕 Paperdoll Layer Sheets (256×256 · 4×4 Spec)",
+        secTiles: "🗺️ Terrain Tilesets (48×48 Grid)",
+        modalDefaultTitle: "JSON Preview",
+        btnCopy: "📋 Copy",
+        btnClose: "✕ Close",
+        btnSave: "⬇️ Save",
+        btnPreview: "👁️ View JSON",
+        btnPlay: "▶ Play",
+        btnSaveGif: "⬇️ Save GIF",
+        btnReplay: "🔄 Replay",
+        btnSaveWav: "⬇️ Save WAV",
+        btnSavePng: "⬇️ Save PNG",
+        errFetch: "Failed to fetch: {path}",
+        copiedAlert: "JSON copied to clipboard!",
+        zipFetching: "Fetching ({cur}/{total}): {path}",
+        zipFailed: "Could not fetch any files.",
+        zipDone: "Done! Saved {n} files as ZIP."
+      }
+    };
+
+    let currentLang = "ja";
+    function t(key, params = null) {
+      const dict = I18N[currentLang] || I18N.ja;
+      let s = dict[key] ?? I18N.ja[key] ?? key;
+      if (params) {
+        s = s.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? String(params[k]) : ""));
+      }
+      return s;
+    }
+    function loc(val) {
+      if (val && typeof val === "object") return val[currentLang] || val.ja || val.en || "";
+      return String(val || "");
+    }
+
     const GITHUB_RAW = "https://raw.githubusercontent.com/K1roSan/RPG-Engine/main/";
     const IS_LOCAL_FILE = location.protocol === "file:";
     const BASE_URL = IS_LOCAL_FILE ? GITHUB_RAW : "./";
 
     const ASSETS = {
       json: [
-        { name: "デフォルトストーリー（スライム討伐依頼）", path: "data/default_story.json", spec: "JSON" },
-        { name: "サンプル第2弾（3階層ダンジョン＆仲間）", path: "data/sample_story_2.json", spec: "JSON" }
+        { name: { ja: "デフォルトストーリー（スライム討伐依頼）", en: "Default Story (Slime Subjugation Quest)" }, path: "data/default_story.json", spec: "JSON" },
+        { name: { ja: "サンプル第2弾（3階層ダンジョン＆仲間）", en: "Sample Story 2 (3-Floor Dungeon & Allies)" }, path: "data/sample_story_2.json", spec: "JSON" }
       ],
       effects: [
-        { name: "炎魔法エフェクト（ファイア）", path: "assets/effects/fx_fire.gif", spec: "透過GIF" },
-        { name: "回復魔法エフェクト（ヒール）", path: "assets/effects/fx_heal.gif", spec: "透過GIF" }
+        { name: { ja: "炎魔法エフェクト（ファイア）", en: "Fire Magic Effect (Fire)" }, path: "assets/effects/fx_fire.gif", spec: { ja: "透過GIF", en: "Alpha GIF" } },
+        { name: { ja: "回復魔法エフェクト（ヒール）", en: "Healing Magic Effect (Heal)" }, path: "assets/effects/fx_heal.gif", spec: { ja: "透過GIF", en: "Alpha GIF" } }
       ],
       audio: [
-        { name: "街のBGM", path: "assets/audio/bgm_town.wav", spec: "BGM / WAV" },
-        { name: "フィールドBGM", path: "assets/audio/bgm_field.wav", spec: "BGM / WAV" },
-        { name: "戦闘BGM", path: "assets/audio/bgm_battle.wav", spec: "BGM / WAV" },
-        { name: "通常攻撃SE", path: "assets/audio/se_attack.wav", spec: "SE / WAV" },
-        { name: "魔法発動SE", path: "assets/audio/se_magic.wav", spec: "SE / WAV" },
-        { name: "スキル発動SE", path: "assets/audio/se_skill.wav", spec: "SE / WAV" }
+        { name: { ja: "街のBGM", en: "Town BGM" }, path: "assets/audio/bgm_town.wav", spec: "BGM / WAV" },
+        { name: { ja: "フィールドBGM", en: "Field BGM" }, path: "assets/audio/bgm_field.wav", spec: "BGM / WAV" },
+        { name: { ja: "戦闘BGM", en: "Battle BGM" }, path: "assets/audio/bgm_battle.wav", spec: "BGM / WAV" },
+        { name: { ja: "通常攻撃SE", en: "Attack SE" }, path: "assets/audio/se_attack.wav", spec: "SE / WAV" },
+        { name: { ja: "魔法発動SE", en: "Magic Cast SE" }, path: "assets/audio/se_magic.wav", spec: "SE / WAV" },
+        { name: { ja: "スキル発動SE", en: "Skill Cast SE" }, path: "assets/audio/se_skill.wav", spec: "SE / WAV" }
       ],
       portraits: [
-        { name: "主人公（上半身立ち絵）", path: "assets/portraits/hero_bust.png", spec: "320×400 透過PNG" },
-        { name: "騎士（上半身立ち絵）", path: "assets/portraits/guard_bust.png", spec: "320×400 透過PNG" },
-        { name: "ギルド長（通常・笑顔2表情）", path: "assets/portraits/guild_master_sheet.png", spec: "640×400 2×1" }
+        { name: { ja: "主人公（上半身立ち絵）", en: "Hero (Bust Portrait)" }, path: "assets/portraits/hero_bust.png", spec: { ja: "320×400 透過PNG", en: "320×400 Alpha PNG" } },
+        { name: { ja: "騎士（上半身立ち絵）", en: "Knight (Bust Portrait)" }, path: "assets/portraits/guard_bust.png", spec: { ja: "320×400 透過PNG", en: "320×400 Alpha PNG" } },
+        { name: { ja: "ギルド長（通常・笑顔2表情）", en: "Guild Master (Normal & Smile 2-Expr)" }, path: "assets/portraits/guild_master_sheet.png", spec: "640×400 2×1" }
       ],
       monsters: [
-        { name: "スライム", path: "assets/monsters/slime.png", spec: "128×128 透過PNG", pixel: true },
-        { name: "ゴブリン", path: "assets/monsters/goblin.png", spec: "128×128 透過PNG", pixel: true }
+        { name: { ja: "スライム", en: "Slime" }, path: "assets/monsters/slime.png", spec: { ja: "128×128 透過PNG", en: "128×128 Alpha PNG" }, pixel: true },
+        { name: { ja: "ゴブリン", en: "Goblin" }, path: "assets/monsters/goblin.png", spec: { ja: "128×128 透過PNG", en: "128×128 Alpha PNG" }, pixel: true }
       ],
       paperdoll: [
-        { name: "素体（男性・肌着）", path: "assets/paperdoll/body_human_m.png", spec: "256×256 4×4", pixel: true },
-        { name: "素体（女性・肌着）", path: "assets/paperdoll/body_human_f.png", spec: "256×256 4×4", pixel: true },
-        { name: "装備：旅人の服", path: "assets/paperdoll/armor_traveler.png", spec: "256×256 4×4", pixel: true },
-        { name: "装備：鉄の鎧", path: "assets/paperdoll/armor_knight.png", spec: "256×256 4×4", pixel: true },
-        { name: "装備：騎士の兜", path: "assets/paperdoll/head_helm.png", spec: "256×256 4×4", pixel: true },
-        { name: "装備：剣", path: "assets/paperdoll/weapon_sword.png", spec: "256×256 4×4", pixel: true }
+        { name: { ja: "素体（男性・肌着）", en: "Base Body (Male / Underclothes)" }, path: "assets/paperdoll/body_human_m.png", spec: "256×256 4×4", pixel: true },
+        { name: { ja: "素体（女性・肌着）", en: "Base Body (Female / Underclothes)" }, path: "assets/paperdoll/body_human_f.png", spec: "256×256 4×4", pixel: true },
+        { name: { ja: "装備：旅人の服", en: "Equip: Traveler's Clothes" }, path: "assets/paperdoll/armor_traveler.png", spec: "256×256 4×4", pixel: true },
+        { name: { ja: "装備：鉄の鎧", en: "Equip: Iron Armor" }, path: "assets/paperdoll/armor_knight.png", spec: "256×256 4×4", pixel: true },
+        { name: { ja: "装備：騎士の兜", en: "Equip: Knight's Helm" }, path: "assets/paperdoll/head_helm.png", spec: "256×256 4×4", pixel: true },
+        { name: { ja: "装備：剣", en: "Equip: Sword" }, path: "assets/paperdoll/weapon_sword.png", spec: "256×256 4×4", pixel: true }
       ],
       tiles: [
-        { name: "フィールド地形タイル", path: "assets/tiles/overworld_48.png", spec: "48×48 (4×2)", pixel: true },
-        { name: "街・ダンジョン地形タイル", path: "assets/tiles/town_48.png", spec: "48×48 (4×2)", pixel: true }
+        { name: { ja: "フィールド地形タイル", en: "Overworld Terrain Tiles" }, path: "assets/tiles/overworld_48.png", spec: "48×48 (4×2)", pixel: true },
+        { name: { ja: "街・ダンジョン地形タイル", en: "Town & Dungeon Terrain Tiles" }, path: "assets/tiles/town_48.png", spec: "48×48 (4×2)", pixel: true }
       ]
     };
 
@@ -353,7 +465,7 @@
           if (res.ok) return await res.arrayBuffer();
         } catch (_) {}
       }
-      throw new Error("取得失敗: " + path);
+      throw new Error(t("errFetch", { path }));
     }
 
     async function downloadSingle(path) {
@@ -371,10 +483,14 @@
     }
 
     let currentModalText = "";
-    async function previewJson(path, title) {
+    let currentModalPath = "";
+    async function previewJson(path) {
       try {
         const buf = await fetchWithFallback(path);
         currentModalText = new TextDecoder("utf-8").decode(buf);
+        currentModalPath = path;
+        const item = ASSETS.json.find(x => x.path === path);
+        const title = item ? loc(item.name) : path;
         document.getElementById("modal-title").textContent = title + " (" + path + ")";
         document.getElementById("modal-code").textContent = currentModalText;
         document.getElementById("json-modal").classList.add("open");
@@ -382,9 +498,16 @@
         alert(e.message);
       }
     }
-    function closeModal() { document.getElementById("json-modal").classList.remove("open"); }
+    function closeModal() {
+      currentModalPath = "";
+      document.getElementById("json-modal").classList.remove("open");
+    }
     function copyModalJson() {
-      navigator.clipboard.writeText(currentModalText).then(() => alert("JSONをコピーしました！"));
+      navigator.clipboard.writeText(currentModalText).then(() => alert(t("copiedAlert")));
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
 
     function renderCards() {
@@ -392,12 +515,12 @@
       document.getElementById("grid-json").innerHTML = ASSETS.json.map(item => `
         <div class="card">
           <div class="card-body">
-            <div class="card-title">${item.name}</div>
+            <div class="card-title">${escapeHtml(loc(item.name))}</div>
             <div class="card-path">${item.path}</div>
             <div class="card-actions">
-              <button class="btn small primary" onclick="downloadSingle('${item.path}')">⬇️ 保存</button>
-              <button class="btn small" onclick="previewJson('${item.path}', '${item.name}')">👁️ 中身を見る</button>
-              <a class="btn small gold" href="./index.html?game=./${item.path}">▶ 遊ぶ</a>
+              <button class="btn small primary" onclick="downloadSingle('${item.path}')">${t("btnSave")}</button>
+              <button class="btn small" onclick="previewJson('${item.path}')">${t("btnPreview")}</button>
+              <a class="btn small gold" href="./index.html?game=./${item.path}">${t("btnPlay")}</a>
             </div>
           </div>
         </div>
@@ -407,15 +530,15 @@
       document.getElementById("grid-effects").innerHTML = ASSETS.effects.map((item, i) => `
         <div class="card">
           <div class="preview dark">
-            <span class="badge">${item.spec}</span>
-            <img id="gif-${i}" src="${assetUrl(item.path)}" onerror="this.src='${GITHUB_RAW + item.path}'" alt="${item.name}" />
+            <span class="badge">${escapeHtml(loc(item.spec))}</span>
+            <img id="gif-${i}" src="${assetUrl(item.path)}" onerror="this.src='${GITHUB_RAW + item.path}'" alt="${escapeHtml(loc(item.name))}" />
           </div>
           <div class="card-body">
-            <div class="card-title">${item.name}</div>
+            <div class="card-title">${escapeHtml(loc(item.name))}</div>
             <div class="card-path">${item.path}</div>
             <div class="card-actions">
-              <button class="btn small primary" onclick="downloadSingle('${item.path}')">⬇️ GIF保存</button>
-              <button class="btn small" onclick="const img=document.getElementById('gif-${i}'); img.src=img.src.split('?')[0]+'?t='+Date.now();">🔄 再再生</button>
+              <button class="btn small primary" onclick="downloadSingle('${item.path}')">${t("btnSaveGif")}</button>
+              <button class="btn small" onclick="const img=document.getElementById('gif-${i}'); img.src=img.src.split('?')[0]+'?t='+Date.now();">${t("btnReplay")}</button>
             </div>
           </div>
         </div>
@@ -425,11 +548,11 @@
       document.getElementById("grid-audio").innerHTML = ASSETS.audio.map(item => `
         <div class="card">
           <div class="card-body">
-            <div class="card-title">${item.name}</div>
+            <div class="card-title">${escapeHtml(loc(item.name))}</div>
             <div class="card-path">${item.path}</div>
             <audio controls preload="none" src="${assetUrl(item.path)}"></audio>
             <div class="card-actions">
-              <button class="btn small primary" onclick="downloadSingle('${item.path}')">⬇️ WAV保存</button>
+              <button class="btn small primary" onclick="downloadSingle('${item.path}')">${t("btnSaveWav")}</button>
             </div>
           </div>
         </div>
@@ -441,14 +564,14 @@
         document.getElementById("grid-" + g).innerHTML = ASSETS[g].map(item => `
           <div class="card">
             <div class="preview">
-              <span class="badge">${item.spec}</span>
-              <img class="${item.pixel ? "pixel" : ""}" src="${assetUrl(item.path)}" onerror="this.src='${GITHUB_RAW + item.path}'" alt="${item.name}" />
+              <span class="badge">${escapeHtml(loc(item.spec))}</span>
+              <img class="${item.pixel ? "pixel" : ""}" src="${assetUrl(item.path)}" onerror="this.src='${GITHUB_RAW + item.path}'" alt="${escapeHtml(loc(item.name))}" />
             </div>
             <div class="card-body">
-              <div class="card-title">${item.name}</div>
+              <div class="card-title">${escapeHtml(loc(item.name))}</div>
               <div class="card-path">${item.path}</div>
               <div class="card-actions">
-                <button class="btn small primary" onclick="downloadSingle('${item.path}')">⬇️ PNG保存</button>
+                <button class="btn small primary" onclick="downloadSingle('${item.path}')">${t("btnSavePng")}</button>
               </div>
             </div>
           </div>
@@ -524,7 +647,7 @@
 
       const entries = [];
       for (let i = 0; i < list.length; i++) {
-        status.textContent = `取得中 (${i + 1}/${list.length}): ${list[i].path}`;
+        status.textContent = t("zipFetching", { cur: i + 1, total: list.length, path: list[i].path });
         try {
           const buf = await fetchWithFallback(list[i].path);
           entries.push({ name: list[i].path, data: new Uint8Array(buf) });
@@ -533,7 +656,7 @@
         }
       }
       if (!entries.length) {
-        status.textContent = "ファイルを取得できませんでした。";
+        status.textContent = t("zipFailed");
         return;
       }
       const blob = buildZip(entries);
@@ -541,7 +664,7 @@
       a.href = URL.createObjectURL(blob);
       a.download = `RPGEngine_${scope}_pack.zip`;
       a.click();
-      status.textContent = `完了！ ${entries.length}ファイルをZIP保存しました。`;
+      status.textContent = t("zipDone", { n: entries.length });
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     }
 
@@ -569,7 +692,7 @@
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(loadedImg, dx, dy, dw, dh);
       document.getElementById("conv-preview").style.display = "flex";
-      document.getElementById("conv-info").textContent = `出力設定：${fname}（${w}×${h}px 透過PNG）`;
+      document.getElementById("conv-info").textContent = t("convInfo", { fname, w, h });
       convDl.disabled = false;
     }
 
@@ -592,7 +715,44 @@
       }, "image/png");
     });
 
-    renderCards();
+    function applyLanguage() {
+      document.documentElement.lang = currentLang;
+      document.title = t("pageTitle");
+      const langBtn = document.getElementById("btn-lang");
+      if (langBtn) langBtn.textContent = t("langBtn");
+
+      document.querySelectorAll("[data-i18n]").forEach(node => {
+        node.textContent = t(node.dataset.i18n);
+      });
+      document.querySelectorAll("[data-i18n-html]").forEach(node => {
+        node.innerHTML = t(node.dataset.i18nHtml);
+      });
+
+      if (currentModalPath) {
+        const item = ASSETS.json.find(x => x.path === currentModalPath);
+        document.getElementById("modal-title").textContent = (item ? loc(item.name) : currentModalPath) + " (" + currentModalPath + ")";
+      }
+      renderCards();
+      if (loadedImg) renderConverted();
+    }
+
+    function initLanguage() {
+      const p = new URLSearchParams(location.search);
+      const qLang = (p.get("lang") || "").toLowerCase();
+      let saved = "";
+      try { saved = localStorage.getItem(LANG_STORAGE_KEY) || ""; } catch (_) {}
+      if (qLang === "en" || qLang === "ja") currentLang = qLang;
+      else if (saved === "en" || saved === "ja") currentLang = saved;
+      applyLanguage();
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === "ja" ? "en" : "ja";
+      try { localStorage.setItem(LANG_STORAGE_KEY, currentLang); } catch (_) {}
+      applyLanguage();
+    }
+
+    initLanguage();
   </script>
 </body>
 </html>

@@ -289,114 +289,115 @@
     <div class="brand">
       <span class="brand-icon">📐</span>
       <div>
-        <div class="brand-title">Open JSON RPG Engine — 素材規格コンバーター</div>
-        <div class="brand-sub">AI生成画像を「軽量・透過・厳格規格サイズ」へ一発変換 ＆ 重ね着ズレ検証</div>
+        <div class="brand-title" data-i18n="brandTitle">Open JSON RPG Engine — 素材規格コンバーター</div>
+        <div class="brand-sub" data-i18n="brandSub">AI生成画像を「軽量・透過・厳格規格サイズ」へ一発変換 ＆ 重ね着ズレ検証</div>
       </div>
     </div>
     <nav class="nav-actions">
-      <a href="./index.html" class="btn gold">⚔️ ゲーム画面</a>
-      <a href="./downloads.html" class="btn">📦 素材ダウンロード</a>
-      <a href="./SPEC.md" class="btn" target="_blank" rel="noopener">📘 規格書 (SPEC)</a>
+      <a href="./index.html" class="btn gold" data-i18n="navGame">⚔️ ゲーム画面</a>
+      <a href="./downloads.html" class="btn" data-i18n="navDownloads">📦 素材ダウンロード</a>
+      <a href="./SPEC.md" class="btn" target="_blank" rel="noopener" data-i18n="navSpec">📘 規格書 (SPEC)</a>
+      <button id="btnLang" class="btn cyan" type="button">🌐 EN</button>
     </nav>
   </header>
 
   <main class="container">
     <!-- Left Column: Controls -->
     <section class="panel accent-frame">
-      <h2>1. 元画像の読み込み ＆ 規格選択</h2>
+      <h2 data-i18n="sec1Title">1. 元画像の読み込み ＆ 規格選択</h2>
 
       <div id="dropZone" class="drop-zone">
-        <strong>📂 ここにAI生成画像をドラッグ＆ドロップ</strong>
-        <span>クリックしてファイル選択（PNG / JPG / WebP 対応）</span>
+        <strong data-i18n="dropTitle">📂 ここにAI生成画像をドラッグ＆ドロップ</strong>
+        <span data-i18n="dropSub">クリックしてファイル選択（PNG / JPG / WebP 対応）</span>
         <input type="file" id="fileInput" accept="image/*" style="display:none;" />
       </div>
 
       <div class="field">
-        <label class="field-label" for="presetSelect">変換先プリセット（SPEC v1.5 準拠）</label>
+        <label class="field-label" for="presetSelect" data-i18n="presetLabel">変換先プリセット（SPEC v1.5 準拠）</label>
         <select id="presetSelect">
-          <optgroup label="👕 ペーパードール重ね着 (256×256 / 64×64 4×4)">
-            <option value="pd_body_m">男性素体 → assets/paperdoll/body_human_m.png (256×256)</option>
-            <option value="pd_body_f">女性素体 → assets/paperdoll/body_human_f.png (256×256)</option>
-            <option value="pd_traveler">旅人の服 → assets/paperdoll/armor_traveler.png (256×256)</option>
-            <option value="pd_knight">鉄の鎧 → assets/paperdoll/armor_knight.png (256×256)</option>
-            <option value="pd_helm">騎士の兜 → assets/paperdoll/head_helm.png (256×256)</option>
-            <option value="pd_sword">剣（右手） → assets/paperdoll/weapon_sword.png (256×256)</option>
-            <option value="pd_custom">カスタム装備/素体 (256×256 4×4・元ファイル名)</option>
+          <optgroup data-i18n-label="grpPaperdoll" label="👕 ペーパードール重ね着 (256×256 / 64×64 4×4)">
+            <option value="pd_body_m" data-i18n="opt_pd_body_m">男性素体 → assets/paperdoll/body_human_m.png (256×256)</option>
+            <option value="pd_body_f" data-i18n="opt_pd_body_f">女性素体 → assets/paperdoll/body_human_f.png (256×256)</option>
+            <option value="pd_traveler" data-i18n="opt_pd_traveler">旅人の服 → assets/paperdoll/armor_traveler.png (256×256)</option>
+            <option value="pd_knight" data-i18n="opt_pd_knight">鉄の鎧 → assets/paperdoll/armor_knight.png (256×256)</option>
+            <option value="pd_helm" data-i18n="opt_pd_helm">騎士の兜 → assets/paperdoll/head_helm.png (256×256)</option>
+            <option value="pd_sword" data-i18n="opt_pd_sword">剣（右手） → assets/paperdoll/weapon_sword.png (256×256)</option>
+            <option value="pd_custom" data-i18n="opt_pd_custom">カスタム装備/素体 (256×256 4×4・元ファイル名)</option>
           </optgroup>
-          <optgroup label="🗺️ 地形タイルシート (48×48単位)">
-            <option value="tile_overworld">フィールド 4×2 → assets/tiles/overworld_48.png (192×96)</option>
-            <option value="tile_town">街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)</option>
-            <option value="tile_custom">カスタムタイル (48×48 × 任意列×行・元ファイル名)</option>
+          <optgroup data-i18n-label="grpTiles" label="🗺️ 地形タイルシート (48×48単位)">
+            <option value="tile_overworld" data-i18n="opt_tile_overworld">フィールド 4×2 → assets/tiles/overworld_48.png (192×96)</option>
+            <option value="tile_town" data-i18n="opt_tile_town">街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)</option>
+            <option value="tile_custom" data-i18n="opt_tile_custom">カスタムタイル (48×48 × 任意列×行・元ファイル名)</option>
           </optgroup>
-          <optgroup label="🎭 上半身立ち絵 (バストアップ)">
-            <option value="port_hero">主人公立ち絵 → assets/portraits/hero_bust.png (320×400)</option>
-            <option value="port_guard">騎士立ち絵 → assets/portraits/guard_bust.png (320×400)</option>
-            <option value="port_gm2">ギルド長2表情シート → assets/portraits/guild_master_sheet.png (640×400)</option>
-            <option value="port_custom">カスタム立ち絵 (320×400・元ファイル名)</option>
-            <option value="port_4x1">4表情シート (1280×400 / 4×1・元ファイル名)</option>
+          <optgroup data-i18n-label="grpPortraits" label="🎭 上半身立ち絵 (バストアップ)">
+            <option value="port_hero" data-i18n="opt_port_hero">主人公立ち絵 → assets/portraits/hero_bust.png (320×400)</option>
+            <option value="port_guard" data-i18n="opt_port_guard">騎士立ち絵 → assets/portraits/guard_bust.png (320×400)</option>
+            <option value="port_gm2" data-i18n="opt_port_gm2">ギルド長2表情シート → assets/portraits/guild_master_sheet.png (640×400)</option>
+            <option value="port_custom" data-i18n="opt_port_custom">カスタム立ち絵 (320×400・元ファイル名)</option>
+            <option value="port_4x1" data-i18n="opt_port_4x1">4表情シート (1280×400 / 4×1・元ファイル名)</option>
           </optgroup>
-          <optgroup label="👾 モンスター (単体透過PNG)">
-            <option value="mon_slime">スライム → assets/monsters/slime.png (128×128)</option>
-            <option value="mon_goblin">ゴブリン → assets/monsters/goblin.png (128×128)</option>
-            <option value="mon_custom">カスタムモンスター (128×128・元ファイル名)</option>
-            <option value="mon_256">大型ボス用モンスター (256×256・元ファイル名)</option>
+          <optgroup data-i18n-label="grpMonsters" label="👾 モンスター (単体透過PNG)">
+            <option value="mon_slime" data-i18n="opt_mon_slime">スライム → assets/monsters/slime.png (128×128)</option>
+            <option value="mon_goblin" data-i18n="opt_mon_goblin">ゴブリン → assets/monsters/goblin.png (128×128)</option>
+            <option value="mon_custom" data-i18n="opt_mon_custom">カスタムモンスター (128×128・元ファイル名)</option>
+            <option value="mon_256" data-i18n="opt_mon_256">大型ボス用モンスター (256×256・元ファイル名)</option>
           </optgroup>
         </select>
       </div>
 
       <div class="row-2">
         <div class="field">
-          <label class="field-label" for="outWidth">出力幅 (px)</label>
+          <label class="field-label" for="outWidth" data-i18n="outWidthLabel">出力幅 (px)</label>
           <input type="number" id="outWidth" value="256" min="16" max="2048" step="1" />
         </div>
         <div class="field">
-          <label class="field-label" for="outHeight">出力高さ (px)</label>
+          <label class="field-label" for="outHeight" data-i18n="outHeightLabel">出力高さ (px)</label>
           <input type="number" id="outHeight" value="256" min="16" max="2048" step="1" />
         </div>
       </div>
 
       <div class="field">
-        <label class="field-label" for="outPath">保存パス / ファイル名（ZIP配置パス兼用）</label>
+        <label class="field-label" for="outPath" data-i18n="outPathLabel">保存パス / ファイル名（ZIP配置パス兼用）</label>
         <input type="text" id="outPath" value="assets/paperdoll/body_human_m.png" />
         <label class="check-box" style="margin-top:2px;">
           <input type="checkbox" id="chkUseOrigName" />
-          <span><strong>取り込んだ元ファイル名をそのまま出力名に使う</strong>（カスタム時は自動ON・拡張子は .png）</span>
+          <span data-i18n-html="useOrigNameHtml"><strong>取り込んだ元ファイル名をそのまま出力名に使う</strong>（カスタム時は自動ON・拡張子は .png）</span>
         </label>
       </div>
 
-      <h2>2. 透過処理 ＆ 画質・位置調整</h2>
+      <h2 data-i18n="sec2Title">2. 透過処理 ＆ 画質・位置調整</h2>
 
       <div class="row-2">
         <div class="field">
-          <label class="field-label" for="fitMode">配置・フィット方式</label>
+          <label class="field-label" for="fitMode" data-i18n="fitModeLabel">配置・フィット方式</label>
           <select id="fitMode">
-            <option value="stretch">全面フィット (シート/タイル向け)</option>
-            <option value="contain">比率維持・中央 (モンスター向け)</option>
-            <option value="bottom">比率維持・下端接地 (立ち絵向け)</option>
+            <option value="stretch" data-i18n="fitStretch">全面フィット (シート/タイル向け)</option>
+            <option value="contain" data-i18n="fitContain">比率維持・中央 (モンスター向け)</option>
+            <option value="bottom" data-i18n="fitBottom">比率維持・下端接地 (立ち絵向け)</option>
           </select>
         </div>
         <div class="field">
-          <label class="field-label" for="interpMode">縮小補間方式</label>
+          <label class="field-label" for="interpMode" data-i18n="interpModeLabel">縮小補間方式</label>
           <select id="interpMode">
-            <option value="smooth">高画質スムーズ (AI画像縮小に推奨)</option>
-            <option value="pixel">ニアレスト (ドット絵クッキリ)</option>
+            <option value="smooth" data-i18n="interpSmooth">高画質スムーズ (AI画像縮小に推奨)</option>
+            <option value="pixel" data-i18n="interpPixel">ニアレスト (ドット絵クッキリ)</option>
           </select>
         </div>
       </div>
 
       <label class="check-box">
         <input type="checkbox" id="chkRemoveWhite" checked />
-        <span><strong>白背景を自動透過</strong>（外周から繋がる白を除去）</span>
+        <span data-i18n-html="removeWhiteHtml"><strong>白背景を自動透過</strong>（外周から繋がる白を除去）</span>
       </label>
 
       <label class="check-box" id="wrapTileObjOnly" style="display:none;">
         <input type="checkbox" id="chkTileObjOnly" checked />
-        <span><strong>タイル下段オブジェクトのみ透過</strong>（Col 2〜4の家・宝箱・柵・魔法陣等だけ透過し、上段の草原・海・雪山は保護）</span>
+        <span data-i18n-html="tileObjOnlyHtml"><strong>タイル下段オブジェクトのみ透過</strong>（Col 2〜4の家・宝箱・柵・魔法陣等だけ透過し、上段の草原・海・雪山は保護）</span>
       </label>
 
       <div class="field">
         <label class="field-label">
-          <span>白透過のしきい値（フチ残り除去の強さ）</span>
+          <span data-i18n="thresholdLabel">白透過のしきい値（フチ残り除去の強さ）</span>
           <span id="valThreshold" class="field-val">235</span>
         </label>
         <input type="range" id="rngThreshold" min="180" max="254" value="235" />
@@ -404,7 +405,7 @@
 
       <div class="field">
         <label class="field-label">
-          <span>拡大・縮小微調整 (%)</span>
+          <span data-i18n="scaleLabel">拡大・縮小微調整 (%)</span>
           <span id="valScale" class="field-val">100%</span>
         </label>
         <input type="range" id="rngScale" min="70" max="130" value="100" />
@@ -413,14 +414,14 @@
       <div class="row-2">
         <div class="field">
           <label class="field-label">
-            <span>横位置ズレ補正 X</span>
+            <span data-i18n="offXLabel">横位置ズレ補正 X</span>
             <span id="valOffX" class="field-val">0 px</span>
           </label>
           <input type="range" id="rngOffX" min="-24" max="24" value="0" />
         </div>
         <div class="field">
           <label class="field-label">
-            <span>縦位置ズレ補正 Y</span>
+            <span data-i18n="offYLabel">縦位置ズレ補正 Y</span>
             <span id="valOffY" class="field-val">0 px</span>
           </label>
           <input type="range" id="rngOffY" min="-24" max="24" value="0" />
@@ -428,13 +429,13 @@
       </div>
 
       <div class="flex-row" style="justify-content:space-between;">
-        <button id="btnResetAdjust" class="btn sm">↩️ 位置・倍率をリセット</button>
-        <button id="btnReprocess" class="btn sm cyan">🔄 再適用</button>
+        <button id="btnResetAdjust" class="btn sm" data-i18n="btnResetAdjust">↩️ 位置・倍率をリセット</button>
+        <button id="btnReprocess" class="btn sm cyan" data-i18n="btnReprocess">🔄 再適用</button>
       </div>
 
       <div class="flex-row" style="padding-top:6px;border-top:1px solid var(--border-subtle);">
-        <button id="btnDownloadPng" class="btn primary" style="flex:1;" disabled>💾 規格PNGをダウンロード</button>
-        <button id="btnAddQueue" class="btn green" disabled>➕ ZIPまとめ箱へ追加</button>
+        <button id="btnDownloadPng" class="btn primary" style="flex:1;" disabled data-i18n="btnDownloadPng">💾 規格PNGをダウンロード</button>
+        <button id="btnAddQueue" class="btn green" disabled data-i18n="btnAddQueue">➕ ZIPまとめ箱へ追加</button>
       </div>
     </section>
 
@@ -443,7 +444,7 @@
       <!-- Preview Panel -->
       <section class="panel">
         <h2>
-          <span>変換プレビュー（実寸 / 拡大確認）</span>
+          <span data-i18n="previewTitle">変換プレビュー（実寸 / 拡大確認）</span>
           <span id="previewBadge" style="font-size:11px;color:var(--accent);font-family:monospace;">待機中</span>
         </h2>
 
@@ -451,25 +452,25 @@
           <div class="flex-row">
             <label class="check-box" style="padding:4px 8px;">
               <input type="checkbox" id="chkShowGuides" checked />
-              <span>規格ガイド線</span>
+              <span data-i18n="showGuides">規格ガイド線</span>
             </label>
             <select id="bgSelect" style="width:auto;padding:4px 8px;">
-              <option value="bg-checker">市松模様（透過確認）</option>
-              <option value="bg-dark">暗色背景</option>
-              <option value="bg-grass">草原グリーン背景</option>
+              <option value="bg-checker" data-i18n="bgChecker">市松模様（透過確認）</option>
+              <option value="bg-dark" data-i18n="bgDark">暗色背景</option>
+              <option value="bg-grass" data-i18n="bgGrass">草原グリーン背景</option>
             </select>
             <select id="zoomSelect" style="width:auto;padding:4px 8px;">
-              <option value="1">表示倍率 1× (実寸)</option>
-              <option value="1.5">表示倍率 1.5×</option>
-              <option value="2" selected>表示倍率 2×</option>
-              <option value="3">表示倍率 3×</option>
+              <option value="1" data-i18n="zoom1">表示倍率 1× (実寸)</option>
+              <option value="1.5" data-i18n="zoom15">表示倍率 1.5×</option>
+              <option value="2" selected data-i18n="zoom2">表示倍率 2×</option>
+              <option value="3" data-i18n="zoom3">表示倍率 3×</option>
             </select>
           </div>
-          <span style="font-size:11px;color:var(--text-muted);">青枠: セル境界 / 黄線: 足元・中心アンカー</span>
+          <span style="font-size:11px;color:var(--text-muted);" data-i18n="guideLegend">青枠: セル境界 / 黄線: 足元・中心アンカー</span>
         </div>
 
         <div id="previewStage" class="preview-stage bg-checker">
-          <div id="emptyPrompt" style="text-align:center;color:var(--text-muted);font-size:13px;">
+          <div id="emptyPrompt" style="text-align:center;color:var(--text-muted);font-size:13px;" data-i18n="emptyPrompt">
             左の枠へ画像をドラッグ＆ドロップすると、ここに規格変換結果が表示されます。
           </div>
           <div id="canvasStack" class="canvas-stack" style="display:none;">
@@ -479,18 +480,18 @@
         </div>
 
         <div class="stats-strip">
-          <div class="stat-pill"><span>元画像サイズ</span><strong id="stOrigDim">-</strong></div>
-          <div class="stat-pill"><span>変換後サイズ</span><strong id="stOutDim" class="gold">-</strong></div>
-          <div class="stat-pill"><span>元ファイル容量</span><strong id="stOrigBytes">-</strong></div>
-          <div class="stat-pill"><span>変換後PNG容量</span><strong id="stOutBytes" class="good">-</strong></div>
+          <div class="stat-pill"><span data-i18n="statOrigDim">元画像サイズ</span><strong id="stOrigDim">-</strong></div>
+          <div class="stat-pill"><span data-i18n="statOutDim">変換後サイズ</span><strong id="stOutDim" class="gold">-</strong></div>
+          <div class="stat-pill"><span data-i18n="statOrigBytes">元ファイル容量</span><strong id="stOrigBytes">-</strong></div>
+          <div class="stat-pill"><span data-i18n="statOutBytes">変換後PNG容量</span><strong id="stOutBytes" class="good">-</strong></div>
         </div>
       </section>
 
       <!-- Paperdoll Layer & Walk Animation Tester -->
       <section class="panel" id="paperdollTesterPanel">
         <h2>
-          <span>🚶 ペーパードール重ね着 ＆ 歩行アニメ検証（4×4規格）</span>
-          <span style="font-size:11px;color:var(--text-muted);">装備パーツのズレをその場で確認</span>
+          <span data-i18n="testerTitle">🚶 ペーパードール重ね着 ＆ 歩行アニメ検証（4×4規格）</span>
+          <span style="font-size:11px;color:var(--text-muted);" data-i18n="testerSub">装備パーツのズレをその場で確認</span>
         </h2>
 
         <div class="tester-grid">
@@ -499,23 +500,23 @@
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <div class="flex-row">
-              <button id="btnLoadRefBody" class="btn sm cyan">📁 比較用の素体画像を読込</button>
+              <button id="btnLoadRefBody" class="btn sm cyan" data-i18n="btnLoadRefBody">📁 比較用の素体画像を読込</button>
               <input type="file" id="refBodyInput" accept="image/*" style="display:none;" />
-              <button id="btnLoadDefaultRef" class="btn sm">🌐 現在のbody_human_mを仮敷き</button>
-              <button id="btnClearRefBody" class="btn sm">✕ 素体を外す</button>
+              <button id="btnLoadDefaultRef" class="btn sm" data-i18n="btnLoadDefaultRef">🌐 現在のbody_human_mを仮敷き</button>
+              <button id="btnClearRefBody" class="btn sm" data-i18n="btnClearRefBody">✕ 素体を外す</button>
             </div>
             <div class="flex-row">
-              <span style="font-size:11.5px;color:var(--text-sub);font-weight:700;">向き:</span>
-              <button class="btn sm dir-btn gold" data-row="0">▼ 下(正面)</button>
-              <button class="btn sm dir-btn" data-row="1">◀ 左</button>
-              <button class="btn sm dir-btn" data-row="2">▶ 右</button>
-              <button class="btn sm dir-btn" data-row="3">▲ 上(背面)</button>
+              <span style="font-size:11.5px;color:var(--text-sub);font-weight:700;" data-i18n="dirLabel">向き:</span>
+              <button class="btn sm dir-btn gold" data-row="0" data-i18n="dirDown">▼ 下(正面)</button>
+              <button class="btn sm dir-btn" data-row="1" data-i18n="dirLeft">◀ 左</button>
+              <button class="btn sm dir-btn" data-row="2" data-i18n="dirRight">▶ 右</button>
+              <button class="btn sm dir-btn" data-row="3" data-i18n="dirUp">▲ 上(背面)</button>
               <label class="check-box" style="padding:3px 8px;">
                 <input type="checkbox" id="chkWalkPlay" checked />
-                <span>歩行再生</span>
+                <span data-i18n="walkPlay">歩行再生</span>
               </label>
             </div>
-            <div class="hint-box">
+            <div class="hint-box" data-i18n-html="testerHintHtml">
               <strong>使い方:</strong> まず素体（<code>body_human_m.png</code>）を変換して保存 → 上の「📁 比較用の素体画像を読込」にセット → 続けて鎧・兜・剣を読み込むと、素体の上に着せた状態で歩行アニメを確認しながら左の X/Y・倍率スライダーでピクセル単位の位置合わせができます。
             </div>
           </div>
@@ -525,17 +526,17 @@
       <!-- Batch ZIP Queue -->
       <section class="panel">
         <h2>
-          <span>📦 ZIPまとめ箱（GitHub <code>assets/</code> 構造のまま一括出力）</span>
+          <span data-i18n-html="queueTitleHtml">📦 ZIPまとめ箱（GitHub <code>assets/</code> 構造のまま一括出力）</span>
           <span id="queueCount" style="font-size:11.5px;color:var(--gold-soft);">0 ファイル</span>
         </h2>
         <div id="queueList" class="queue-list">
-          <div style="font-size:12px;color:var(--text-muted);padding:6px 2px;">
+          <div style="font-size:12px;color:var(--text-muted);padding:6px 2px;" data-i18n="queueEmpty">
             変換した画像を「➕ ZIPまとめ箱へ追加」で溜めていくと、最後に1つのZIPファイル（正しいフォルダ階層付き）でまとめてダウンロードできます。
           </div>
         </div>
         <div class="flex-row" style="justify-content:flex-end;">
-          <button id="btnClearQueue" class="btn sm danger" disabled>🗑️ 箱を空にする</button>
-          <button id="btnDownloadBatchZip" class="btn primary" disabled>📦 まとめ箱をZIP保存 (.zip)</button>
+          <button id="btnClearQueue" class="btn sm danger" disabled data-i18n="btnClearQueue">🗑️ 箱を空にする</button>
+          <button id="btnDownloadBatchZip" class="btn primary" disabled data-i18n="btnDownloadBatchZip">📦 まとめ箱をZIP保存 (.zip)</button>
         </div>
       </section>
     </div>
@@ -545,6 +546,264 @@
 
   <script>
     'use strict';
+
+    // =========================================================================
+    // 0. 多言語対応 (日本語 / English — ゲーム本体と localStorage 連動)
+    // =========================================================================
+    const LANG_STORAGE_KEY = 'open_json_rpg_lang_v1';
+    const I18N = {
+      ja: {
+        pageTitle: '素材規格コンバーター (converter.html) | Open JSON RPG Engine',
+        langBtn: '🌐 EN',
+        brandTitle: 'Open JSON RPG Engine — 素材規格コンバーター',
+        brandSub: 'AI生成画像を「軽量・透過・厳格規格サイズ」へ一発変換 ＆ 重ね着ズレ検証',
+        navGame: '⚔️ ゲーム画面',
+        navDownloads: '📦 素材ダウンロード',
+        navSpec: '📘 規格書 (SPEC)',
+        sec1Title: '1. 元画像の読み込み ＆ 規格選択',
+        dropTitle: '📂 ここにAI生成画像をドラッグ＆ドロップ',
+        dropSub: 'クリックしてファイル選択（PNG / JPG / WebP 対応）',
+        presetLabel: '変換先プリセット（SPEC v1.5 準拠）',
+        grpPaperdoll: '👕 ペーパードール重ね着 (256×256 / 64×64 4×4)',
+        opt_pd_body_m: '男性素体 → assets/paperdoll/body_human_m.png (256×256)',
+        opt_pd_body_f: '女性素体 → assets/paperdoll/body_human_f.png (256×256)',
+        opt_pd_traveler: '旅人の服 → assets/paperdoll/armor_traveler.png (256×256)',
+        opt_pd_knight: '鉄の鎧 → assets/paperdoll/armor_knight.png (256×256)',
+        opt_pd_helm: '騎士の兜 → assets/paperdoll/head_helm.png (256×256)',
+        opt_pd_sword: '剣（右手） → assets/paperdoll/weapon_sword.png (256×256)',
+        opt_pd_custom: 'カスタム装備/素体 (256×256 4×4・元ファイル名)',
+        grpTiles: '🗺️ 地形タイルシート (48×48単位)',
+        opt_tile_overworld: 'フィールド 4×2 → assets/tiles/overworld_48.png (192×96)',
+        opt_tile_town: '街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)',
+        opt_tile_custom: 'カスタムタイル (48×48 × 任意列×行・元ファイル名)',
+        grpPortraits: '🎭 上半身立ち絵 (バストアップ)',
+        opt_port_hero: '主人公立ち絵 → assets/portraits/hero_bust.png (320×400)',
+        opt_port_guard: '騎士立ち絵 → assets/portraits/guard_bust.png (320×400)',
+        opt_port_gm2: 'ギルド長2表情シート → assets/portraits/guild_master_sheet.png (640×400)',
+        opt_port_custom: 'カスタム立ち絵 (320×400・元ファイル名)',
+        opt_port_4x1: '4表情シート (1280×400 / 4×1・元ファイル名)',
+        grpMonsters: '👾 モンスター (単体透過PNG)',
+        opt_mon_slime: 'スライム → assets/monsters/slime.png (128×128)',
+        opt_mon_goblin: 'ゴブリン → assets/monsters/goblin.png (128×128)',
+        opt_mon_custom: 'カスタムモンスター (128×128・元ファイル名)',
+        opt_mon_256: '大型ボス用モンスター (256×256・元ファイル名)',
+        outWidthLabel: '出力幅 (px)',
+        outHeightLabel: '出力高さ (px)',
+        outPathLabel: '保存パス / ファイル名（ZIP配置パス兼用）',
+        useOrigNameHtml: '<strong>取り込んだ元ファイル名をそのまま出力名に使う</strong>（カスタム時は自動ON・拡張子は .png）',
+        sec2Title: '2. 透過処理 ＆ 画質・位置調整',
+        fitModeLabel: '配置・フィット方式',
+        fitStretch: '全面フィット (シート/タイル向け)',
+        fitContain: '比率維持・中央 (モンスター向け)',
+        fitBottom: '比率維持・下端接地 (立ち絵向け)',
+        interpModeLabel: '縮小補間方式',
+        interpSmooth: '高画質スムーズ (AI画像縮小に推奨)',
+        interpPixel: 'ニアレスト (ドット絵クッキリ)',
+        removeWhiteHtml: '<strong>白背景を自動透過</strong>（外周から繋がる白を除去）',
+        tileObjOnlyHtml: '<strong>タイル下段オブジェクトのみ透過</strong>（Col 2〜4の家・宝箱・柵・魔法陣等だけ透過し、上段の草原・海・雪山は保護）',
+        thresholdLabel: '白透過のしきい値（フチ残り除去の強さ）',
+        scaleLabel: '拡大・縮小微調整 (%)',
+        offXLabel: '横位置ズレ補正 X',
+        offYLabel: '縦位置ズレ補正 Y',
+        btnResetAdjust: '↩️ 位置・倍率をリセット',
+        btnReprocess: '🔄 再適用',
+        btnDownloadPng: '💾 規格PNGをダウンロード',
+        btnAddQueue: '➕ ZIPまとめ箱へ追加',
+        previewTitle: '変換プレビュー（実寸 / 拡大確認）',
+        badgeIdle: '待機中',
+        showGuides: '規格ガイド線',
+        bgChecker: '市松模様（透過確認）',
+        bgDark: '暗色背景',
+        bgGrass: '草原グリーン背景',
+        zoom1: '表示倍率 1× (実寸)',
+        zoom15: '表示倍率 1.5×',
+        zoom2: '表示倍率 2×',
+        zoom3: '表示倍率 3×',
+        guideLegend: '青枠: セル境界 / 黄線: 足元・中心アンカー',
+        emptyPrompt: '左の枠へ画像をドラッグ＆ドロップすると、ここに規格変換結果が表示されます。',
+        statOrigDim: '元画像サイズ',
+        statOutDim: '変換後サイズ',
+        statOrigBytes: '元ファイル容量',
+        statOutBytes: '変換後PNG容量',
+        testerTitle: '🚶 ペーパードール重ね着 ＆ 歩行アニメ検証（4×4規格）',
+        testerSub: '装備パーツのズレをその場で確認',
+        btnLoadRefBody: '📁 比較用の素体画像を読込',
+        btnLoadDefaultRef: '🌐 現在のbody_human_mを仮敷き',
+        btnClearRefBody: '✕ 素体を外す',
+        dirLabel: '向き:',
+        dirDown: '▼ 下(正面)',
+        dirLeft: '◀ 左',
+        dirRight: '▶ 右',
+        dirUp: '▲ 上(背面)',
+        walkPlay: '歩行再生',
+        testerHintHtml: '<strong>使い方:</strong> まず素体（<code>body_human_m.png</code>）を変換して保存 → 上の「📁 比較用の素体画像を読込」にセット → 続けて鎧・兜・剣を読み込むと、素体の上に着せた状態で歩行アニメを確認しながら左の X/Y・倍率スライダーでピクセル単位の位置合わせができます。',
+        queueTitleHtml: '📦 ZIPまとめ箱（GitHub <code>assets/</code> 構造のまま一括出力）',
+        queueCount: '{n} ファイル',
+        queueEmpty: '変換した画像を「➕ ZIPまとめ箱へ追加」で溜めていくと、最後に1つのZIPファイル（正しいフォルダ階層付き）でまとめてダウンロードできます。',
+        btnDelete: '削除',
+        btnClearQueue: '🗑️ 箱を空にする',
+        btnDownloadBatchZip: '📦 まとめ箱をZIP保存 (.zip)',
+        toastLoaded: '{name} を読み込みました',
+        toastLoadFail: '画像の読み込みに失敗しました',
+        toastSaved: '{name} を保存しました',
+        toastQueued: 'まとめ箱に追加しました: {path}',
+        toastZipSaved: '{n}ファイルをZIP保存しました！',
+        toastRefSet: '比較用の素体画像をセットしました',
+        toastDefaultRefFail: 'デフォルト素体の読み込みに失敗しました',
+        toastDefaultRefSet: '現在の body_human_m.png を素体にセットしました',
+        toastLangSwitched: '日本語に切り替えました'
+      },
+      en: {
+        pageTitle: 'Asset Spec Converter (converter.html) | Open JSON RPG Engine',
+        langBtn: '🌐 日本語',
+        brandTitle: 'Open JSON RPG Engine — Asset Spec Converter',
+        brandSub: 'One-click conversion of AI art to lightweight transparent spec PNGs + paperdoll alignment tester',
+        navGame: '⚔️ Play Game',
+        navDownloads: '📦 Asset Downloads',
+        navSpec: '📘 Spec (SPEC.md)',
+        sec1Title: '1. Load Source Image & Select Spec',
+        dropTitle: '📂 Drag & drop an AI-generated image here',
+        dropSub: 'Or click to browse (PNG / JPG / WebP supported)',
+        presetLabel: 'Target Preset (SPEC v1.5 compliant)',
+        grpPaperdoll: '👕 Paperdoll Layers (256×256 / 64×64 4×4)',
+        opt_pd_body_m: 'Male Body → assets/paperdoll/body_human_m.png (256×256)',
+        opt_pd_body_f: 'Female Body → assets/paperdoll/body_human_f.png (256×256)',
+        opt_pd_traveler: 'Traveler Clothes → assets/paperdoll/armor_traveler.png (256×256)',
+        opt_pd_knight: 'Iron Armor → assets/paperdoll/armor_knight.png (256×256)',
+        opt_pd_helm: 'Knight Helm → assets/paperdoll/head_helm.png (256×256)',
+        opt_pd_sword: 'Sword (Right Hand) → assets/paperdoll/weapon_sword.png (256×256)',
+        opt_pd_custom: 'Custom Equip / Body (256×256 4×4 · Keep filename)',
+        grpTiles: '🗺️ Terrain Tilesets (48×48 tiles)',
+        opt_tile_overworld: 'Overworld 4×2 → assets/tiles/overworld_48.png (192×96)',
+        opt_tile_town: 'Town / Dungeon 4×2 → assets/tiles/town_48.png (192×96)',
+        opt_tile_custom: 'Custom Tileset (48×48 × custom cols×rows · Keep filename)',
+        grpPortraits: '🎭 Bust Portraits',
+        opt_port_hero: 'Hero Portrait → assets/portraits/hero_bust.png (320×400)',
+        opt_port_guard: 'Knight Portrait → assets/portraits/guard_bust.png (320×400)',
+        opt_port_gm2: 'Guild Master 2-Expr Sheet → assets/portraits/guild_master_sheet.png (640×400)',
+        opt_port_custom: 'Custom Portrait (320×400 · Keep filename)',
+        opt_port_4x1: '4-Expression Sheet (1280×400 / 4×1 · Keep filename)',
+        grpMonsters: '👾 Monsters (Single Transparent PNG)',
+        opt_mon_slime: 'Slime → assets/monsters/slime.png (128×128)',
+        opt_mon_goblin: 'Goblin → assets/monsters/goblin.png (128×128)',
+        opt_mon_custom: 'Custom Monster (128×128 · Keep filename)',
+        opt_mon_256: 'Large Boss Monster (256×256 · Keep filename)',
+        outWidthLabel: 'Output Width (px)',
+        outHeightLabel: 'Output Height (px)',
+        outPathLabel: 'Output Path / Filename (used for ZIP folder structure)',
+        useOrigNameHtml: '<strong>Keep original filename as output name</strong> (Auto-ON for custom presets; extension becomes .png)',
+        sec2Title: '2. Transparency, Quality & Alignment',
+        fitModeLabel: 'Fit & Alignment Mode',
+        fitStretch: 'Stretch to Fill (Sheets / Tiles)',
+        fitContain: 'Keep Aspect · Center (Monsters)',
+        fitBottom: 'Keep Aspect · Align Bottom (Portraits)',
+        interpModeLabel: 'Downscale Filter',
+        interpSmooth: 'High-Quality Smooth (Best for AI art)',
+        interpPixel: 'Nearest-Neighbor (Crisp Pixel Art)',
+        removeWhiteHtml: '<strong>Auto-remove white background</strong> (Flood-fill outer white pixels)',
+        tileObjOnlyHtml: '<strong>Transparent bottom-row objects only</strong> (Removes white on Col 2–4 houses/chests/fences/circles while protecting top-row terrain)',
+        thresholdLabel: 'White Removal Threshold (Edge Cleanup)',
+        scaleLabel: 'Scale Fine-Tuning (%)',
+        offXLabel: 'Horizontal Offset X',
+        offYLabel: 'Vertical Offset Y',
+        btnResetAdjust: '↩️ Reset Position & Scale',
+        btnReprocess: '🔄 Re-apply',
+        btnDownloadPng: '💾 Download Spec PNG',
+        btnAddQueue: '➕ Add to ZIP Batch',
+        previewTitle: 'Converted Preview (1× / Zoomed)',
+        badgeIdle: 'Idle',
+        showGuides: 'Spec Grid Guides',
+        bgChecker: 'Checkerboard (Alpha)',
+        bgDark: 'Dark Background',
+        bgGrass: 'Grass Green',
+        zoom1: 'Zoom 1× (Actual)',
+        zoom15: 'Zoom 1.5×',
+        zoom2: 'Zoom 2×',
+        zoom3: 'Zoom 3×',
+        guideLegend: 'Cyan: Cell bounds / Yellow: Foot & center anchors',
+        emptyPrompt: 'Drag & drop an image on the left to preview the converted spec output here.',
+        statOrigDim: 'Source Size',
+        statOutDim: 'Output Size',
+        statOrigBytes: 'Source File Size',
+        statOutBytes: 'Output PNG Size',
+        testerTitle: '🚶 Paperdoll Layer & Walk Animation Tester (4×4)',
+        testerSub: 'Check equipment alignment live',
+        btnLoadRefBody: '📁 Load Reference Body',
+        btnLoadDefaultRef: '🌐 Load Default body_human_m',
+        btnClearRefBody: '✕ Clear Body',
+        dirLabel: 'Dir:',
+        dirDown: '▼ Down (Front)',
+        dirLeft: '◀ Left',
+        dirRight: '▶ Right',
+        dirUp: '▲ Up (Back)',
+        walkPlay: 'Animate Walk',
+        testerHintHtml: '<strong>How to use:</strong> Convert & save a base body (<code>body_human_m.png</code>) first → click "📁 Load Reference Body" → load armor/helm/weapon sheets to preview walking animations layered on top while fine-tuning X/Y & Scale on the left.',
+        queueTitleHtml: '📦 Batch ZIP Queue (Exports with GitHub <code>assets/</code> folder tree)',
+        queueCount: '{n} files',
+        queueEmpty: 'Click "➕ Add to ZIP Batch" to collect converted PNGs, then download them all in one ZIP with proper folder paths.',
+        btnDelete: 'Remove',
+        btnClearQueue: '🗑️ Clear Queue',
+        btnDownloadBatchZip: '📦 Download Batch ZIP (.zip)',
+        toastLoaded: 'Loaded {name}',
+        toastLoadFail: 'Failed to load image',
+        toastSaved: 'Saved {name}',
+        toastQueued: 'Added to ZIP batch: {path}',
+        toastZipSaved: 'Saved {n} files as ZIP!',
+        toastRefSet: 'Reference body image loaded',
+        toastDefaultRefFail: 'Failed to load default reference body',
+        toastDefaultRefSet: 'Loaded current body_human_m.png as reference body',
+        toastLangSwitched: 'Switched to English'
+      }
+    };
+
+    let currentLang = 'ja';
+    function t(key, params = null) {
+      const dict = I18N[currentLang] || I18N.ja;
+      let s = dict[key] ?? I18N.ja[key] ?? key;
+      if (params) {
+        s = s.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? String(params[k]) : ''));
+      }
+      return s;
+    }
+
+    function applyLanguage() {
+      document.documentElement.lang = currentLang;
+      document.title = t('pageTitle');
+      const langBtn = el('btnLang');
+      if (langBtn) langBtn.textContent = t('langBtn');
+
+      document.querySelectorAll('[data-i18n]').forEach(node => {
+        node.textContent = t(node.dataset.i18n);
+      });
+      document.querySelectorAll('[data-i18n-html]').forEach(node => {
+        node.innerHTML = t(node.dataset.i18nHtml);
+      });
+      document.querySelectorAll('[data-i18n-label]').forEach(node => {
+        node.label = t(node.dataset.i18nLabel);
+      });
+
+      if (!app.srcImg) {
+        el('previewBadge').textContent = t('badgeIdle');
+      }
+      renderQueue();
+    }
+
+    function initLanguage() {
+      const p = new URLSearchParams(location.search);
+      const qLang = (p.get('lang') || '').toLowerCase();
+      let saved = '';
+      try { saved = localStorage.getItem(LANG_STORAGE_KEY) || ''; } catch (_) {}
+      if (qLang === 'en' || qLang === 'ja') currentLang = qLang;
+      else if (saved === 'en' || saved === 'ja') currentLang = saved;
+      applyLanguage();
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'ja' ? 'en' : 'ja';
+      try { localStorage.setItem(LANG_STORAGE_KEY, currentLang); } catch (_) {}
+      applyLanguage();
+      showToast(t('toastLangSwitched'));
+    }
 
     // =========================================================================
     // 1. 規格プリセット辞書 (SPEC v1.5.0 完全準拠)
@@ -1004,12 +1263,12 @@
 
     function renderQueue() {
       const wrap = el('queueList');
-      el('queueCount').textContent = `${app.queue.length} ファイル`;
+      el('queueCount').textContent = t('queueCount', { n: app.queue.length });
       el('btnClearQueue').disabled = app.queue.length === 0;
       el('btnDownloadBatchZip').disabled = app.queue.length === 0;
 
       if (app.queue.length === 0) {
-        wrap.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:6px 2px;">変換した画像を「➕ ZIPまとめ箱へ追加」で溜めていくと、最後に1つのZIPファイル（正しいフォルダ階層付き）でまとめてダウンロードできます。</div>';
+        wrap.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:6px 2px;">${t('queueEmpty')}</div>`;
         return;
       }
 
@@ -1026,7 +1285,7 @@
         `;
         const delBtn = document.createElement('button');
         delBtn.className = 'btn sm danger';
-        delBtn.textContent = '削除';
+        delBtn.textContent = t('btnDelete');
         delBtn.onclick = () => {
           app.queue.splice(idx, 1);
           renderQueue();
@@ -1072,16 +1331,18 @@
           updateOutPathForCurrentPreset();
           renderConverted();
         }
-        showToast(`${file.name} を読み込みました`);
+        showToast(t('toastLoaded', { name: file.name }));
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        showToast('画像の読み込みに失敗しました');
+        showToast(t('toastLoadFail'));
       };
       img.src = url;
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      initLanguage();
+      el('btnLang').onclick = toggleLanguage;
       applyPreset('pd_body_m');
 
       const dz = el('dropZone');
@@ -1124,7 +1385,7 @@
         const rawPath = (el('outPath').value || 'converted.png').trim();
         const filename = rawPath.split('/').pop() || 'converted.png';
         triggerDownload(app.lastBlob, filename);
-        showToast(`${filename} を保存しました`);
+        showToast(t('toastSaved', { name: filename }));
       };
 
       el('btnAddQueue').onclick = () => {
@@ -1143,7 +1404,7 @@
         if (existingIdx >= 0) app.queue[existingIdx] = entry;
         else app.queue.push(entry);
         renderQueue();
-        showToast(`まとめ箱に追加しました: ${path}`);
+        showToast(t('toastQueued', { path }));
       };
 
       el('btnClearQueue').onclick = () => { app.queue = []; renderQueue(); };
@@ -1157,7 +1418,7 @@
         }
         const zipBlob = buildZipBlob(entries);
         triggerDownload(zipBlob, 'RPGEngine_ConvertedAssets.zip');
-        showToast(`${entries.length}ファイルをZIP保存しました！`);
+        showToast(t('toastZipSaved', { n: entries.length }));
       };
 
       // 比較用素体の読み込み
@@ -1167,7 +1428,7 @@
         if (!f) return;
         const u = URL.createObjectURL(f);
         const im = new Image();
-        im.onload = () => { URL.revokeObjectURL(u); app.refBodyImg = im; drawAnimFrame(); showToast('比較用の素体画像をセットしました'); };
+        im.onload = () => { URL.revokeObjectURL(u); app.refBodyImg = im; drawAnimFrame(); showToast(t('toastRefSet')); };
         im.src = u;
         e.target.value = '';
       };
@@ -1176,10 +1437,10 @@
         const urls = ['./assets/paperdoll/body_human_m.png', 'https://raw.githubusercontent.com/K1roSan/RPG-Engine/main/assets/paperdoll/body_human_m.png'];
         let i = 0;
         const tryNext = () => {
-          if (i >= urls.length) { showToast('デフォルト素体の読み込みに失敗しました'); return; }
+          if (i >= urls.length) { showToast(t('toastDefaultRefFail')); return; }
           const im = new Image();
           im.crossOrigin = 'anonymous';
-          im.onload = () => { app.refBodyImg = im; drawAnimFrame(); showToast('現在の body_human_m.png を素体にセットしました'); };
+          im.onload = () => { app.refBodyImg = im; drawAnimFrame(); showToast(t('toastDefaultRefSet')); };
           im.onerror = tryNext;
           im.src = urls[i++] + '?t=' + Date.now();
         };
