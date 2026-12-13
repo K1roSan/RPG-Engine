@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>素材規格コンバーター (converter.html) | Open JSON RPG Engine</title>
+  <style>
+    :root {
+      --bg-deep: #050811;
+      --bg-panel: rgba(11, 18, 34, 0.96);
+      --bg-card: #0f172a;
+      --bg-card-2: #162033;
+      --border-main: #e2e8f0;
+      --border-subtle: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+      --gold: #fbbf24;
+      --gold-soft: #fef08a;
+      --accent: #38bdf8;
+      --good: #4ade80;
+      --danger: #f87171;
+      --purple: #c4b5fd;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: radial-gradient(circle at top, #0f172a 0%, #050811 68%);
+      color: var(--text-main);
+      font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
+      line-height: 1.5;
+    }
+
+    header {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px;
+      padding: 11px 18px;
+      background: rgba(8, 13, 26, 0.96);
+      border-bottom: 1px solid var(--border-subtle);
+      backdrop-filter: blur(6px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon { font-size: 21px; }
+    .brand-title { font-size: 15px; font-weight: 800; color: var(--gold); }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+    .nav-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; font-size: 12px; font-weight: 700;
+      color: var(--text-main); background: #0f172a;
+      border: 1.5px solid #64748b; border-radius: 6px;
+      cursor: pointer; text-decoration: none; white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .btn:hover:not(:disabled) { background: #1e293b; border-color: var(--border-main); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.gold { border-color: var(--gold); color: var(--gold); }
+    .btn.primary { background: #9a3412; border-color: #fdba74; color: #ffedd5; }
+    .btn.primary:hover:not(:disabled) { background: #c2410c; }
+    .btn.cyan { background: #0c2944; border-color: var(--accent); color: #bae6fd; }
+    .btn.green { background: #14532d; border-color: var(--good); color: #dcfce7; }
+    .btn.danger { background: #7f1d1d; border-color: var(--danger); color: #fee2e2; }
+    .btn.sm { padding: 5px 9px; font-size: 11px; }
+
+    .container {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 16px 14px 48px;
+      display: grid;
+      grid-template-columns: 370px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    .panel.accent-frame {
+      border: 2px solid var(--border-main);
+      box-shadow: inset 0 0 0 2px #64748b, 0 8px 24px rgba(0,0,0,0.6);
+    }
+    .panel h2 {
+      margin: 0; font-size: 14px; color: var(--gold);
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 7px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-label {
+      font-size: 11.5px; font-weight: 700; color: var(--text-sub);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .field-val { font-family: monospace; color: var(--gold-soft); font-size: 11.5px; }
+
+    select, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 7px 9px; font-size: 12px;
+      border-radius: 6px; border: 1.5px solid #475569;
+      background: #020617; color: var(--text-main);
+    }
+    select:focus, input:focus { outline: none; border-color: var(--accent); }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .flex-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .check-box {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 12px; color: var(--text-sub);
+      padding: 6px 9px; border-radius: 6px;
+      background: rgba(2, 6, 23, 0.55); border: 1px solid var(--border-subtle);
+      cursor: pointer;
+    }
+    .check-box input { width: 15px; height: 15px; accent-color: var(--gold); flex-shrink: 0; }
+
+    /* Dropzone */
+    .drop-zone {
+      border: 2px dashed #64748b;
+      border-radius: 10px;
+      padding: 18px 12px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.72);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--gold);
+      background: rgba(251, 191, 36, 0.1);
+    }
+    .drop-zone strong { display: block; font-size: 13px; color: var(--gold-soft); margin-bottom: 4px; }
+    .drop-zone span { font-size: 11px; color: var(--text-muted); }
+
+    /* Right Workspace */
+    .right-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    /* Preview Canvas Stage */
+    .stage-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      font-size: 12px;
+    }
+    .preview-stage {
+      position: relative;
+      min-height: 320px;
+      max-height: 520px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .bg-checker {
+      background-color: #162033;
+      background-image:
+        linear-gradient(45deg, #22304a 25%, transparent 25%),
+        linear-gradient(-45deg, #22304a 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #22304a 75%),
+        linear-gradient(-45deg, transparent 75%, #22304a 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .bg-dark { background: #040814; }
+    .bg-grass { background: #2d6a4f; }
+
+    .canvas-stack {
+      position: relative;
+      display: inline-block;
+      line-height: 0;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.22), 0 8px 24px rgba(0,0,0,0.6);
+    }
+    #outCanvas {
+      display: block;
+      image-rendering: pixelated;
+    }
+    #guideCanvas {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Stats comparison bar */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+    .stat-pill {
+      padding: 8px 10px;
+      background: #070d1c;
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      font-size: 11.5px;
+    }
+    .stat-pill span { display: block; color: var(--text-muted); font-size: 10.5px; }
+    .stat-pill strong { font-size: 13px; color: var(--text-main); font-family: monospace; }
+    .stat-pill strong.good { color: var(--good); }
+    .stat-pill strong.gold { color: var(--gold); }
+
+    /* Paperdoll Animation Tester */
+    .tester-grid {
+      display: grid;
+      grid-template-columns: 160px minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+    }
+    @media (max-width: 640px) {
+      .tester-grid { grid-template-columns: 1fr; }
+    }
+    .anim-box {
+      width: 152px; height: 152px;
+      margin: 0 auto;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #animCanvas {
+      width: 128px; height: 128px;
+      image-rendering: pixelated;
+    }
+
+    /* Batch Queue */
+    .queue-list {
+      display: flex; flex-direction: column; gap: 6px;
+      max-height: 240px; overflow-y: auto;
+    }
+    .queue-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 7px 10px; border-radius: 7px;
+      background: #070d1c; border: 1px solid var(--border-subtle);
+      font-size: 12px;
+    }
+    .queue-thumb {
+      width: 40px; height: 40px; border-radius: 5px;
+      border: 1px solid #475569; object-fit: contain;
+      background: #162033; flex-shrink: 0;
+    }
+    .queue-info { flex: 1; min-width: 0; }
+    .queue-path { font-family: monospace; font-size: 11.5px; color: var(--gold-soft); word-break: break-all; }
+    .queue-meta { font-size: 10.5px; color: var(--text-muted); }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      padding: 9px 18px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.96); border: 1.5px solid var(--gold);
+      color: var(--gold-soft); font-size: 13px; font-weight: 700;
+      z-index: 90; opacity: 0; pointer-events: none;
+      transition: opacity 0.22s, transform 0.22s;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .hint-box {
+      font-size: 11.5px; color: var(--text-sub);
+      padding: 8px 10px; border-radius: 6px;
+      background: rgba(12, 41, 68, 0.5); border: 1px solid rgba(56, 189, 248, 0.4);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-icon">📐</span>
+      <div>
+        <div class="brand-title">Open JSON RPG Engine — 素材規格コンバーター</div>
+        <div class="brand-sub">AI生成画像を「軽量・透過・厳格規格サイズ」へ一発変換 ＆ 重ね着ズレ検証</div>
+      </div>
+    </div>
+    <nav class="nav-actions">
+      <a href="./index.html" class="btn gold">⚔️ ゲーム画面</a>
+      <a href="./downloads.html" class="btn">📦 素材ダウンロード</a>
+      <a href="./SPEC.md" class="btn" target="_blank" rel="noopener">📘 規格書 (SPEC)</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Left Column: Controls -->
+    <section class="panel accent-frame">
+      <h2>1. 元画像の読み込み ＆ 規格選択</h2>
+
+      <div id="dropZone" class="drop-zone">
+        <strong>📂 ここにAI生成画像をドラッグ＆ドロップ</strong>
+        <span>クリックしてファイル選択（PNG / JPG / WebP 対応）</span>
+        <input type="file" id="fileInput" accept="image/*" style="display:none;" />
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="presetSelect">変換先プリセット（SPEC v1.5 準拠）</label>
+        <select id="presetSelect">
+          <optgroup label="👕 ペーパードール重ね着 (256×256 / 64×64 4×4)">
+            <option value="pd_body_m">男性素体 → assets/paperdoll/body_human_m.png (256×256)</option>
+            <option value="pd_body_f">女性素体 → assets/paperdoll/body_human_f.png (256×256)</option>
+            <option value="pd_traveler">旅人の服 → assets/paperdoll/armor_traveler.png (256×256)</option>
+            <option value="pd_knight">鉄の鎧 → assets/paperdoll/armor_knight.png (256×256)</option>
+            <option value="pd_helm">騎士の兜 → assets/paperdoll/head_helm.png (256×256)</option>
+            <option value="pd_sword">剣（右手） → assets/paperdoll/weapon_sword.png (256×256)</option>
+            <option value="pd_custom">カスタム装備/素体 (256×256 4×4)</option>
+          </optgroup>
+          <optgroup label="🗺️ 地形タイルシート (48×48単位)">
+            <option value="tile_overworld">フィールド 4×2 → assets/tiles/overworld_48.png (192×96)</option>
+            <option value="tile_town">街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)</option>
+            <option value="tile_custom">カスタムタイル (48×48 × 任意列×行)</option>
+          </optgroup>
+          <optgroup label="🎭 上半身立ち絵 (バストアップ)">
+            <option value="port_hero">主人公立ち絵 → assets/portraits/hero_bust.png (320×400)</option>
+            <option value="port_guard">騎士立ち絵 → assets/portraits/guard_bust.png (320×400)</option>
+            <option value="port_gm2">ギルド長2表情シート → assets/portraits/guild_master_sheet.png (640×400)</option>
+            <option value="port_4x1">4表情シート (1280×400 / 4×1)</option>
+          </optgroup>
+          <optgroup label="👾 モンスター (単体透過PNG)">
+            <option value="mon_slime">スライム → assets/monsters/slime.png (128×128)</option>
+            <option value="mon_goblin">ゴブリン → assets/monsters/goblin.png (128×128)</option>
+            <option value="mon_256">大型ボス用モンスター (256×256)</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label class="field-label" for="outWidth">出力幅 (px)</label>
+          <input type="number" id="outWidth" value="256" min="16" max="2048" step="1" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="outHeight">出力高さ (px)</label>
+          <input type="number" id="outHeight" value="256" min="16" max="2048" step="1" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="outPath">保存パス / ファイル名（ZIP配置パス兼用）</label>
+        <input type="text" id="outPath" value="assets/paperdoll/body_human_m.png" />
+      </div>
+
+      <h2>2. 透過処理 ＆ 画質・位置調整</h2>
+
+      <div class="row-2">
+        <div class="field">
+          <label class="field-label" for="fitMode">配置・フィット方式</label>
+          <select id="fitMode">
+            <option value="stretch">全面フィット (シート/タイル向け)</option>
+            <option value="contain">比率維持・中央 (モンスター向け)</option>
+            <option value="bottom">比率維持・下端接地 (立ち絵向け)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="interpMode">縮小補間方式</label>
+          <select id="interpMode">
+            <option value="smooth">高画質スムーズ (AI画像縮小に推奨)</option>
+            <option value="pixel">ニアレスト (ドット絵クッキリ)</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="check-box">
+        <input type="checkbox" id="chkRemoveWhite" checked />
+        <span><strong>白背景を自動透過</strong>（外周から繋がる白を除去）</span>
+      </label>
+
+      <label class="check-box" id="wrapTileObjOnly" style="display:none;">
+        <input type="checkbox" id="chkTileObjOnly" checked />
+        <span><strong>タイル下段オブジェクトのみ透過</strong>（Col 2〜4の家・宝箱・柵・魔法陣等だけ透過し、上段の草原・海・雪山は保護）</span>
+      </label>
+
+      <div class="field">
+        <label class="field-label">
+          <span>白透過のしきい値（フチ残り除去の強さ）</span>
+          <span id="valThreshold" class="field-val">235</span>
+        </label>
+        <input type="range" id="rngThreshold" min="180" max="254" value="235" />
+      </div>
+
+      <div class="field">
+        <label class="field-label">
+          <span>拡大・縮小微調整 (%)</span>
+          <span id="valScale" class="field-val">100%</span>
+        </label>
+        <input type="range" id="rngScale" min="70" max="130" value="100" />
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label class="field-label">
+            <span>横位置ズレ補正 X</span>
+            <span id="valOffX" class="field-val">0 px</span>
+          </label>
+          <input type="range" id="rngOffX" min="-24" max="24" value="0" />
+        </div>
+        <div class="field">
+          <label class="field-label">
+            <span>縦位置ズレ補正 Y</span>
+            <span id="valOffY" class="field-val">0 px</span>
+          </label>
+          <input type="range" id="rngOffY" min="-24" max="24" value="0" />
+        </div>
+      </div>
+
+      <div class="flex-row" style="justify-content:space-between;">
+        <button id="btnResetAdjust" class="btn sm">↩️ 位置・倍率をリセット</button>
+        <button id="btnReprocess" class="btn sm cyan">🔄 再適用</button>
+      </div>
+
+      <div class="flex-row" style="padding-top:6px;border-top:1px solid var(--border-subtle);">
+        <button id="btnDownloadPng" class="btn primary" style="flex:1;" disabled>💾 規格PNGをダウンロード</button>
+        <button id="btnAddQueue" class="btn green" disabled>➕ ZIPまとめ箱へ追加</button>
+      </div>
+    </section>
+
+    <!-- Right Column: Preview, Paperdoll Tester, Batch Queue -->
+    <div class="right-col">
+      <!-- Preview Panel -->
+      <section class="panel">
+        <h2>
+          <span>変換プレビュー（実寸 / 拡大確認）</span>
+          <span id="previewBadge" style="font-size:11px;color:var(--accent);font-family:monospace;">待機中</span>
+        </h2>
+
+        <div class="stage-toolbar">
+          <div class="flex-row">
+            <label class="check-box" style="padding:4px 8px;">
+              <input type="checkbox" id="chkShowGuides" checked />
+              <span>規格ガイド線</span>
+            </label>
+            <select id="bgSelect" style="width:auto;padding:4px 8px;">
+              <option value="bg-checker">市松模様（透過確認）</option>
+              <option value="bg-dark">暗色背景</option>
+              <option value="bg-grass">草原グリーン背景</option>
+            </select>
+            <select id="zoomSelect" style="width:auto;padding:4px 8px;">
+              <option value="1">表示倍率 1× (実寸)</option>
+              <option value="1.5">表示倍率 1.5×</option>
+              <option value="2" selected>表示倍率 2×</option>
+              <option value="3">表示倍率 3×</option>
+            </select>
+          </div>
+          <span style="font-size:11px;color:var(--text-muted);">青枠: セル境界 / 黄線: 足元・中心アンカー</span>
+        </div>
+
+        <div id="previewStage" class="preview-stage bg-checker">
+          <div id="emptyPrompt" style="text-align:center;color:var(--text-muted);font-size:13px;">
+            左の枠へ画像をドラッグ＆ドロップすると、ここに規格変換結果が表示されます。
+          </div>
+          <div id="canvasStack" class="canvas-stack" style="display:none;">
+            <canvas id="outCanvas"></canvas>
+            <canvas id="guideCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-pill"><span>元画像サイズ</span><strong id="stOrigDim">-</strong></div>
+          <div class="stat-pill"><span>変換後サイズ</span><strong id="stOutDim" class="gold">-</strong></div>
+          <div class="stat-pill"><span>元ファイル容量</span><strong id="stOrigBytes">-</strong></div>
+          <div class="stat-pill"><span>変換後PNG容量</span><strong id="stOutBytes" class="good">-</strong></div>
+        </div>
+      </section>
+
+      <!-- Paperdoll Layer & Walk Animation Tester -->
+      <section class="panel" id="paperdollTesterPanel">
+        <h2>
+          <span>🚶 ペーパードール重ね着 ＆ 歩行アニメ検証（4×4規格）</span>
+          <span style="font-size:11px;color:var(--text-muted);">装備パーツのズレをその場で確認</span>
+        </h2>
+
+        <div class="tester-grid">
+          <div id="animStageBox" class="anim-box bg-checker">
+            <canvas id="animCanvas" width="64" height="64"></canvas>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div class="flex-row">
+              <button id="btnLoadRefBody" class="btn sm cyan">📁 比較用の素体画像を読込</button>
+              <input type="file" id="refBodyInput" accept="image/*" style="display:none;" />
+              <button id="btnLoadDefaultRef" class="btn sm">🌐 現在のbody_human_mを仮敷き</button>
+              <button id="btnClearRefBody" class="btn sm">✕ 素体を外す</button>
+            </div>
+            <div class="flex-row">
+              <span style="font-size:11.5px;color:var(--text-sub);font-weight:700;">向き:</span>
+              <button class="btn sm dir-btn gold" data-row="0">▼ 下(正面)</button>
+              <button class="btn sm dir-btn" data-row="1">◀ 左</button>
+              <button class="btn sm dir-btn" data-row="2">▶ 右</button>
+              <button class="btn sm dir-btn" data-row="3">▲ 上(背面)</button>
+              <label class="check-box" style="padding:3px 8px;">
+                <input type="checkbox" id="chkWalkPlay" checked />
+                <span>歩行再生</span>
+              </label>
+            </div>
+            <div class="hint-box">
+              <strong>使い方:</strong> まず素体（<code>body_human_m.png</code>）を変換して保存 → 上の「📁 比較用の素体画像を読込」にセット → 続けて鎧・兜・剣を読み込むと、素体の上に着せた状態で歩行アニメを確認しながら左の X/Y・倍率スライダーでピクセル単位の位置合わせができます。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Batch ZIP Queue -->
+      <section class="panel">
+        <h2>
+          <span>📦 ZIPまとめ箱（GitHub <code>assets/</code> 構造のまま一括出力）</span>
+          <span id="queueCount" style="font-size:11.5px;color:var(--gold-soft);">0 ファイル</span>
+        </h2>
+        <div id="queueList" class="queue-list">
+          <div style="font-size:12px;color:var(--text-muted);padding:6px 2px;">
+            変換した画像を「➕ ZIPまとめ箱へ追加」で溜めていくと、最後に1つのZIPファイル（正しいフォルダ階層付き）でまとめてダウンロードできます。
+          </div>
+        </div>
+        <div class="flex-row" style="justify-content:flex-end;">
+          <button id="btnClearQueue" class="btn sm danger" disabled>🗑️ 箱を空にする</button>
+          <button id="btnDownloadBatchZip" class="btn primary" disabled>📦 まとめ箱をZIP保存 (.zip)</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 1. 規格プリセット辞書 (SPEC v1.5.0 完全準拠)
+    // =========================================================================
+    const PRESETS = {
+      pd_body_m:     { w: 256,  h: 256, path: 'assets/paperdoll/body_human_m.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_body_f:     { w: 256,  h: 256, path: 'assets/paperdoll/body_human_f.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_traveler:   { w: 256,  h: 256, path: 'assets/paperdoll/armor_traveler.png',      fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_knight:     { w: 256,  h: 256, path: 'assets/paperdoll/armor_knight.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_helm:       { w: 256,  h: 256, path: 'assets/paperdoll/head_helm.png',           fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_sword:      { w: 256,  h: 256, path: 'assets/paperdoll/weapon_sword.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_custom:     { w: 256,  h: 256, path: 'assets/paperdoll/custom_equip.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+
+      tile_overworld:{ w: 192,  h: 96,  path: 'assets/tiles/overworld_48.png',            fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2 },
+      tile_town:     { w: 192,  h: 96,  path: 'assets/tiles/town_48.png',                 fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2 },
+      tile_custom:   { w: 384,  h: 192, path: 'assets/tiles/custom_tiles_48.png',         fit: 'stretch', interp: 'smooth', removeWhite: false, tileObjOnly: false, guide: 'tile',      cols: 8, rows: 4 },
+
+      port_hero:     { w: 320,  h: 400, path: 'assets/portraits/hero_bust.png',           fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1 },
+      port_guard:    { w: 320,  h: 400, path: 'assets/portraits/guard_bust.png',          fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1 },
+      port_gm2:      { w: 640,  h: 400, path: 'assets/portraits/guild_master_sheet.png',  fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 2, rows: 1 },
+      port_4x1:      { w: 1280, h: 400, path: 'assets/portraits/char_sheet_4x1.png',      fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 4, rows: 1 },
+
+      mon_slime:     { w: 128,  h: 128, path: 'assets/monsters/slime.png',                fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1 },
+      mon_goblin:    { w: 128,  h: 128, path: 'assets/monsters/goblin.png',               fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1 },
+      mon_256:       { w: 256,  h: 256, path: 'assets/monsters/boss.png',                 fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1 }
+    };
+
+    const app = {
+      srcImg: null,
+      srcBytes: 0,
+      srcName: '',
+      lastBlob: null,
+      refBodyImg: null,
+      animRow: 0,
+      animCol: 0,
+      animTimer: null,
+      queue: [] // [{ path, blob, dataUrl, w, h, bytes }]
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = el('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    function formatBytes(b) {
+      if (!b || b <= 0) return '-';
+      if (b < 1024) return `${b} B`;
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+      return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    // =========================================================================
+    // 2. 画像処理（縮小・位置調整・外周白背景フラッドフィル透過）
+    // =========================================================================
+    function floodFillWhiteRegion(data, fullW, fullH, rx, ry, rw, rh, threshold) {
+      const x0 = Math.max(0, rx | 0);
+      const y0 = Math.max(0, ry | 0);
+      const x1 = Math.min(fullW, (rx + rw) | 0);
+      const y1 = Math.min(fullH, (ry + rh) | 0);
+      const w = x1 - x0;
+      const h = y1 - y0;
+      if (w <= 0 || h <= 0) return;
+
+      const visited = new Uint8Array(w * h);
+      const queue = new Int32Array(w * h);
+      let head = 0, tail = 0;
+
+      const isBg = (lx, ly) => {
+        const idx = ((y0 + ly) * fullW + (x0 + lx)) * 4;
+        const a = data[idx + 3];
+        if (a < 20) return true;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        // 白・ごく薄いグレー背景を判定（彩度が低く明度が高い）
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        return r >= threshold && g >= threshold && b >= threshold && (maxC - minC) <= 22;
+      };
+
+      const push = (lx, ly) => {
+        const p = ly * w + lx;
+        if (visited[p]) return;
+        if (isBg(lx, ly)) {
+          visited[p] = 1;
+          queue[tail++] = p;
+        }
+      };
+
+      for (let lx = 0; lx < w; lx++) { push(lx, 0); push(lx, h - 1); }
+      for (let ly = 0; ly < h; ly++) { push(0, ly); push(w - 1, ly); }
+
+      while (head < tail) {
+        const p = queue[head++];
+        const lx = p % w, ly = (p / w) | 0;
+        const idx = ((y0 + ly) * fullW + (x0 + lx)) * 4;
+        data[idx + 3] = 0;
+        if (lx > 0) push(lx - 1, ly);
+        if (lx < w - 1) push(lx + 1, ly);
+        if (ly > 0) push(lx, ly - 1);
+        if (ly < h - 1) push(lx, ly + 1);
+      }
+
+      // 透過境界の1px白フリンジを軽くフェザリング
+      for (let ly = 1; ly < h - 1; ly++) {
+        for (let lx = 1; lx < w - 1; lx++) {
+          const idx = ((y0 + ly) * fullW + (x0 + lx)) * 4;
+          if (data[idx + 3] === 0) continue;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          if (r >= threshold - 18 && g >= threshold - 18 && b >= threshold - 18 && (Math.max(r, g, b) - Math.min(r, g, b)) <= 20) {
+            const n0 = data[((y0 + ly - 1) * fullW + (x0 + lx)) * 4 + 3] === 0;
+            const n1 = data[((y0 + ly + 1) * fullW + (x0 + lx)) * 4 + 3] === 0;
+            const n2 = data[((y0 + ly) * fullW + (x0 + lx - 1)) * 4 + 3] === 0;
+            const n3 = data[((y0 + ly) * fullW + (x0 + lx + 1)) * 4 + 3] === 0;
+            if (n0 || n1 || n2 || n3) {
+              data[idx + 3] = Math.floor(data[idx + 3] * 0.25);
+            }
+          }
+        }
+      }
+    }
+
+    function getCurrentPreset() {
+      return PRESETS[el('presetSelect').value] || PRESETS.pd_body_m;
+    }
+
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      el('outWidth').value = p.w;
+      el('outHeight').value = p.h;
+      el('outPath').value = p.path;
+      el('fitMode').value = p.fit;
+      el('interpMode').value = p.interp;
+      el('chkRemoveWhite').checked = p.removeWhite;
+      el('chkTileObjOnly').checked = p.tileObjOnly;
+      el('wrapTileObjOnly').style.display = p.guide === 'tile' ? 'flex' : 'none';
+      el('paperdollTesterPanel').style.display = p.guide === 'paperdoll' ? 'flex' : 'none';
+      renderConverted();
+    }
+
+    function renderConverted() {
+      const outW = Math.max(16, Math.min(2048, Number(el('outWidth').value) || 256));
+      const outH = Math.max(16, Math.min(2048, Number(el('outHeight').value) || 256));
+      const fitMode = el('fitMode').value;
+      const smooth = el('interpMode').value === 'smooth';
+      const removeWhite = el('chkRemoveWhite').checked;
+      const tileObjOnly = el('chkTileObjOnly').checked && getCurrentPreset().guide === 'tile';
+      const threshold = Number(el('rngThreshold').value) || 235;
+      const scalePct = (Number(el('rngScale').value) || 100) / 100;
+      const offX = Number(el('rngOffX').value) || 0;
+      const offY = Number(el('rngOffY').value) || 0;
+
+      el('valThreshold').textContent = threshold;
+      el('valScale').textContent = `${Math.round(scalePct * 100)}%`;
+      el('valOffX').textContent = `${offX} px`;
+      el('valOffY').textContent = `${offY} px`;
+
+      if (!app.srcImg) {
+        el('emptyPrompt').style.display = 'block';
+        el('canvasStack').style.display = 'none';
+        el('btnDownloadPng').disabled = true;
+        el('btnAddQueue').disabled = true;
+        return;
+      }
+
+      el('emptyPrompt').style.display = 'none';
+      el('canvasStack').style.display = 'inline-block';
+
+      const cv = el('outCanvas');
+      cv.width = outW;
+      cv.height = outH;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.clearRect(0, 0, outW, outH);
+      ctx.imageSmoothingEnabled = smooth;
+      if (smooth) ctx.imageSmoothingQuality = 'high';
+
+      const iw = app.srcImg.naturalWidth || app.srcImg.width;
+      const ih = app.srcImg.naturalHeight || app.srcImg.height;
+
+      let dw = outW, dh = outH, dx = 0, dy = 0;
+      if (fitMode === 'stretch') {
+        dw = outW * scalePct;
+        dh = outH * scalePct;
+        dx = (outW - dw) / 2 + offX;
+        dy = (outH - dh) / 2 + offY;
+      } else {
+        const baseScale = Math.min(outW / iw, outH / ih) * scalePct;
+        dw = iw * baseScale;
+        dh = ih * baseScale;
+        dx = (outW - dw) / 2 + offX;
+        dy = fitMode === 'bottom' ? (outH - dh + offY) : ((outH - dh) / 2 + offY);
+      }
+
+      // まず一時高解像度側で白透過すると境界がさらに綺麗だが、
+      // タイル下段限定透過と座標整合を厳密に保つため出力Canvas上で精密処理する
+      ctx.drawImage(app.srcImg, 0, 0, iw, ih, dx, dy, dw, dh);
+
+      if (removeWhite) {
+        const imgData = ctx.getImageData(0, 0, outW, outH);
+        const d = imgData.data;
+        const p = getCurrentPreset();
+
+        if (tileObjOnly && p.guide === 'tile' && outW >= 192 && outH >= 96) {
+          // 4x2 タイルの下段 Col 1, 2, 3（家・洞窟・クリスタル／宝箱・柵・魔法陣）のみセル単位で透過
+          const cw = outW / 4;
+          const ch = outH / 2;
+          for (let col = 1; col < 4; col++) {
+            floodFillWhiteRegion(d, outW, outH, col * cw, ch, cw, ch, threshold);
+          }
+        } else if (p.guide === 'paperdoll') {
+          // ペーパードールは16セル個別に外周白透過して取りこぼしをゼロにする
+          const cw = outW / 4;
+          const ch = outH / 4;
+          for (let r = 0; r < 4; r++) {
+            for (let c = 0; c < 4; c++) {
+              floodFillWhiteRegion(d, outW, outH, c * cw, r * ch, cw, ch, threshold);
+            }
+          }
+        } else {
+          floodFillWhiteRegion(d, outW, outH, 0, 0, outW, outH, threshold);
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      applyPreviewZoom();
+      drawGuideOverlay();
+      drawAnimFrame();
+
+      el('stOrigDim').textContent = `${iw} × ${ih} px`;
+      el('stOutDim').textContent = `${outW} × ${outH} px`;
+      el('stOrigBytes').textContent = formatBytes(app.srcBytes);
+      el('previewBadge').textContent = `${outW}×${outH} PNG`;
+
+      cv.toBlob((blob) => {
+        app.lastBlob = blob;
+        if (blob) {
+          const pct = app.srcBytes > 0 ? Math.round((blob.size / app.srcBytes) * 100) : 100;
+          el('stOutBytes').textContent = `${formatBytes(blob.size)} (${pct}%)`;
+          el('btnDownloadPng').disabled = false;
+          el('btnAddQueue').disabled = false;
+        }
+      }, 'image/png');
+    }
+
+    function applyPreviewZoom() {
+      const zoom = Number(el('zoomSelect').value) || 2;
+      const cv = el('outCanvas');
+      const dispW = Math.round(cv.width * zoom);
+      const dispH = Math.round(cv.height * zoom);
+      cv.style.width = `${dispW}px`;
+      cv.style.height = `${dispH}px`;
+      const gcv = el('guideCanvas');
+      gcv.width = dispW;
+      gcv.height = dispH;
+    }
+
+    function drawGuideOverlay() {
+      const gcv = el('guideCanvas');
+      const g = gcv.getContext('2d');
+      const W = gcv.width, H = gcv.height;
+      g.clearRect(0, 0, W, H);
+      if (!el('chkShowGuides').checked || !app.srcImg) return;
+
+      const p = getCurrentPreset();
+      const outW = el('outCanvas').width;
+      const outH = el('outCanvas').height;
+      const sx = W / outW;
+      const sy = H / outH;
+
+      let cols = p.cols || 1;
+      let rows = p.rows || 1;
+      if (p.guide === 'tile') {
+        cols = Math.max(1, Math.round(outW / 48));
+        rows = Math.max(1, Math.round(outH / 48));
+      }
+
+      // セル境界（シアン破線）
+      g.save();
+      g.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      g.lineWidth = 1;
+      g.setLineDash([4, 3]);
+      for (let c = 1; c < cols; c++) {
+        const x = Math.round((W / cols) * c) + 0.5;
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+      }
+      for (let r = 1; r < rows; r++) {
+        const y = Math.round((H / rows) * r) + 0.5;
+        g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+      }
+      g.setLineDash([]);
+
+      // ペーパードール専用アンカーガイド（中心X=32, 足元Y=60, 肩Y=30, 頭頂Y=12）
+      if (p.guide === 'paperdoll' && cols === 4 && rows === 4) {
+        const cw = outW / 4, ch = outH / 4;
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            const bx = c * cw * sx;
+            const by = r * ch * sy;
+            // 足元接地ライン (60/64)
+            const footY = Math.round(by + (ch * (60 / 64)) * sy) + 0.5;
+            g.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+            g.beginPath(); g.moveTo(bx + 2, footY); g.lineTo(bx + cw * sx - 2, footY); g.stroke();
+            // 中心軸 (32/64)
+            const midX = Math.round(bx + (cw * 0.5) * sx) + 0.5;
+            g.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+            g.beginPath(); g.moveTo(midX, by + 2); g.lineTo(midX, by + ch * sy - 2); g.stroke();
+          }
+        }
+      }
+      g.restore();
+    }
+
+    // =========================================================================
+    // 3. ペーパードール重ね着 ＆ 歩行アニメ検証
+    // =========================================================================
+    function drawAnimFrame() {
+      const acv = el('animCanvas');
+      const g = acv.getContext('2d');
+      g.clearRect(0, 0, 64, 64);
+      g.imageSmoothingEnabled = false;
+
+      const row = app.animRow;
+      const col = el('chkWalkPlay').checked ? app.animCol : 0;
+
+      // 比較用素体がセットされていれば下に敷く
+      if (app.refBodyImg) {
+        const rw = (app.refBodyImg.naturalWidth || app.refBodyImg.width) / 4;
+        const rh = (app.refBodyImg.naturalHeight || app.refBodyImg.height) / 4;
+        g.drawImage(app.refBodyImg, col * rw, row * rh, rw, rh, 0, 0, 64, 64);
+      }
+
+      // 現在変換中の出力Canvasを重ねる
+      if (app.srcImg && getCurrentPreset().guide === 'paperdoll') {
+        const ocv = el('outCanvas');
+        const cw = ocv.width / 4;
+        const ch = ocv.height / 4;
+        g.drawImage(ocv, col * cw, row * ch, cw, ch, 0, 0, 64, 64);
+      }
+    }
+
+    // =========================================================================
+    // 4. 純JS ZIPビルダー（バッチ一括保存用）
+    // =========================================================================
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[i] = c >>> 0;
+      }
+      return t;
+    })();
+    function crc32(bytes) {
+      let c = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function buildZipBlob(entries) {
+      const enc = new TextEncoder();
+      const now = new Date();
+      const dosTime = ((now.getHours() & 0x1F) << 11) | ((now.getMinutes() & 0x3F) << 5) | ((now.getSeconds() >> 1) & 0x1F);
+      const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7F) << 9) | (((now.getMonth() + 1) & 0x0F) << 5) | (now.getDate() & 0x1F);
+      const localParts = [], centralParts = [];
+      let offset = 0;
+
+      for (const entry of entries) {
+        const nameBytes = enc.encode(entry.name);
+        const data = entry.data;
+        const crc = crc32(data);
+        const size = data.length;
+
+        const lh = new ArrayBuffer(30);
+        const lv = new DataView(lh);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint16(10, dosTime, true);
+        lv.setUint16(12, dosDate, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        localParts.push(new Uint8Array(lh), nameBytes, data);
+
+        const ch = new ArrayBuffer(46);
+        const cv = new DataView(ch);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, dosTime, true);
+        cv.setUint16(14, dosDate, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, offset, true);
+        centralParts.push(new Uint8Array(ch), nameBytes);
+
+        offset += 30 + nameBytes.length + size;
+      }
+
+      const centralSize = centralParts.reduce((s, a) => s + a.length, 0);
+      const eocd = new ArrayBuffer(22);
+      const ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, entries.length, true);
+      ev.setUint16(10, entries.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+    }
+
+    function triggerDownload(blob, filename) {
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = u;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 1500);
+    }
+
+    function renderQueue() {
+      const wrap = el('queueList');
+      el('queueCount').textContent = `${app.queue.length} ファイル`;
+      el('btnClearQueue').disabled = app.queue.length === 0;
+      el('btnDownloadBatchZip').disabled = app.queue.length === 0;
+
+      if (app.queue.length === 0) {
+        wrap.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:6px 2px;">変換した画像を「➕ ZIPまとめ箱へ追加」で溜めていくと、最後に1つのZIPファイル（正しいフォルダ階層付き）でまとめてダウンロードできます。</div>';
+        return;
+      }
+
+      wrap.innerHTML = '';
+      app.queue.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'queue-item';
+        row.innerHTML = `
+          <img class="queue-thumb" src="${item.dataUrl}" alt="" />
+          <div class="queue-info">
+            <div class="queue-path">${item.path}</div>
+            <div class="queue-meta">${item.w}×${item.h} px ・ ${formatBytes(item.bytes)}</div>
+          </div>
+        `;
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn sm danger';
+        delBtn.textContent = '削除';
+        delBtn.onclick = () => {
+          app.queue.splice(idx, 1);
+          renderQueue();
+        };
+        row.appendChild(delBtn);
+        wrap.appendChild(row);
+      });
+    }
+
+    // =========================================================================
+    // 5. ファイル読込 ＆ イベントバインド
+    // =========================================================================
+    function handleSourceFile(file) {
+      if (!file) return;
+      app.srcBytes = file.size;
+      app.srcName = file.name;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        app.srcImg = img;
+        // 元のファイル名からプリセットを自動推測
+        const low = file.name.toLowerCase();
+        if (low.includes('overworld')) el('presetSelect').value = 'tile_overworld';
+        else if (low.includes('town')) el('presetSelect').value = 'tile_town';
+        else if (low.includes('body_human_m')) el('presetSelect').value = 'pd_body_m';
+        else if (low.includes('body_human_f')) el('presetSelect').value = 'pd_body_f';
+        else if (low.includes('traveler')) el('presetSelect').value = 'pd_traveler';
+        else if (low.includes('knight')) el('presetSelect').value = 'pd_knight';
+        else if (low.includes('helm')) el('presetSelect').value = 'pd_helm';
+        else if (low.includes('sword')) el('presetSelect').value = 'pd_sword';
+        else if (low.includes('hero_bust')) el('presetSelect').value = 'port_hero';
+        else if (low.includes('guard_bust')) el('presetSelect').value = 'port_guard';
+        else if (low.includes('guild_master')) el('presetSelect').value = 'port_gm2';
+        else if (low.includes('slime')) el('presetSelect').value = 'mon_slime';
+        else if (low.includes('goblin')) el('presetSelect').value = 'mon_goblin';
+
+        applyPreset(el('presetSelect').value);
+        showToast(`${file.name} を読み込みました`);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast('画像の読み込みに失敗しました');
+      };
+      img.src = url;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyPreset('pd_body_m');
+
+      const dz = el('dropZone');
+      const fi = el('fileInput');
+      dz.onclick = () => fi.click();
+      fi.onchange = (e) => { handleSourceFile(e.target.files?.[0]); e.target.value = ''; };
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+      dz.addEventListener('drop', e => {
+        e.preventDefault(); dz.classList.remove('dragover');
+        handleSourceFile(e.dataTransfer?.files?.[0]);
+      });
+
+      el('presetSelect').onchange = (e) => applyPreset(e.target.value);
+      ['outWidth', 'outHeight', 'fitMode', 'interpMode', 'chkRemoveWhite', 'chkTileObjOnly', 'rngThreshold', 'rngScale', 'rngOffX', 'rngOffY'].forEach(id => {
+        el(id).addEventListener('input', renderConverted);
+        el(id).addEventListener('change', renderConverted);
+      });
+
+      el('btnResetAdjust').onclick = () => {
+        el('rngScale').value = 100;
+        el('rngOffX').value = 0;
+        el('rngOffY').value = 0;
+        el('rngThreshold').value = 235;
+        renderConverted();
+      };
+      el('btnReprocess').onclick = renderConverted;
+
+      el('chkShowGuides').onchange = drawGuideOverlay;
+      el('bgSelect').onchange = (e) => {
+        const cls = e.target.value;
+        el('previewStage').className = `preview-stage ${cls}`;
+        el('animStageBox').className = `anim-box ${cls}`;
+      };
+      el('zoomSelect').onchange = () => { applyPreviewZoom(); drawGuideOverlay(); };
+
+      el('btnDownloadPng').onclick = () => {
+        if (!app.lastBlob) return;
+        const rawPath = (el('outPath').value || 'converted.png').trim();
+        const filename = rawPath.split('/').pop() || 'converted.png';
+        triggerDownload(app.lastBlob, filename);
+        showToast(`${filename} を保存しました`);
+      };
+
+      el('btnAddQueue').onclick = () => {
+        if (!app.lastBlob) return;
+        const path = (el('outPath').value || 'assets/converted.png').trim().replace(/^\/+/, '');
+        const cv = el('outCanvas');
+        const entry = {
+          path,
+          blob: app.lastBlob,
+          dataUrl: cv.toDataURL('image/png'),
+          w: cv.width,
+          h: cv.height,
+          bytes: app.lastBlob.size
+        };
+        const existingIdx = app.queue.findIndex(q => q.path === path);
+        if (existingIdx >= 0) app.queue[existingIdx] = entry;
+        else app.queue.push(entry);
+        renderQueue();
+        showToast(`まとめ箱に追加しました: ${path}`);
+      };
+
+      el('btnClearQueue').onclick = () => { app.queue = []; renderQueue(); };
+
+      el('btnDownloadBatchZip').onclick = async () => {
+        if (app.queue.length === 0) return;
+        const entries = [];
+        for (const item of app.queue) {
+          const buf = await item.blob.arrayBuffer();
+          entries.push({ name: item.path, data: new Uint8Array(buf) });
+        }
+        const zipBlob = buildZipBlob(entries);
+        triggerDownload(zipBlob, 'RPGEngine_ConvertedAssets.zip');
+        showToast(`${entries.length}ファイルをZIP保存しました！`);
+      };
+
+      // 比較用素体の読み込み
+      el('btnLoadRefBody').onclick = () => el('refBodyInput').click();
+      el('refBodyInput').onchange = (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const u = URL.createObjectURL(f);
+        const im = new Image();
+        im.onload = () => { URL.revokeObjectURL(u); app.refBodyImg = im; drawAnimFrame(); showToast('比較用の素体画像をセットしました'); };
+        im.src = u;
+        e.target.value = '';
+      };
+
+      el('btnLoadDefaultRef').onclick = () => {
+        const urls = ['./assets/paperdoll/body_human_m.png', 'https://raw.githubusercontent.com/K1roSan/RPG-Engine/main/assets/paperdoll/body_human_m.png'];
+        let i = 0;
+        const tryNext = () => {
+          if (i >= urls.length) { showToast('デフォルト素体の読み込みに失敗しました'); return; }
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => { app.refBodyImg = im; drawAnimFrame(); showToast('現在の body_human_m.png を素体にセットしました'); };
+          im.onerror = tryNext;
+          im.src = urls[i++] + '?t=' + Date.now();
+        };
+        tryNext();
+      };
+
+      el('btnClearRefBody').onclick = () => { app.refBodyImg = null; drawAnimFrame(); };
+
+      document.querySelectorAll('.dir-btn').forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll('.dir-btn').forEach(x => x.classList.remove('gold'));
+          b.classList.add('gold');
+          app.animRow = Number(b.dataset.row) || 0;
+          drawAnimFrame();
+        };
+      });
+
+      app.animTimer = setInterval(() => {
+        if (el('chkWalkPlay').checked) {
+          app.animCol = (app.animCol + 1) % 4;
+          drawAnimFrame();
+        }
+      }, 240);
+    });
+  </script>
+</body>
+</html>
