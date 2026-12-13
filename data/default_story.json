@@ -488,8 +488,8 @@
         },
         "returnToParent": {
           "x": 7,
-          "y": 6,
-          "dir": "up"
+          "y": 7,
+          "dir": "down"
         },
         "map": {
           "id": "town_guild_hall",
