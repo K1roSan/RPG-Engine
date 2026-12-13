@@ -321,23 +321,25 @@
             <option value="pd_knight">鉄の鎧 → assets/paperdoll/armor_knight.png (256×256)</option>
             <option value="pd_helm">騎士の兜 → assets/paperdoll/head_helm.png (256×256)</option>
             <option value="pd_sword">剣（右手） → assets/paperdoll/weapon_sword.png (256×256)</option>
-            <option value="pd_custom">カスタム装備/素体 (256×256 4×4)</option>
+            <option value="pd_custom">カスタム装備/素体 (256×256 4×4・元ファイル名)</option>
           </optgroup>
           <optgroup label="🗺️ 地形タイルシート (48×48単位)">
             <option value="tile_overworld">フィールド 4×2 → assets/tiles/overworld_48.png (192×96)</option>
             <option value="tile_town">街・ダンジョン 4×2 → assets/tiles/town_48.png (192×96)</option>
-            <option value="tile_custom">カスタムタイル (48×48 × 任意列×行)</option>
+            <option value="tile_custom">カスタムタイル (48×48 × 任意列×行・元ファイル名)</option>
           </optgroup>
           <optgroup label="🎭 上半身立ち絵 (バストアップ)">
             <option value="port_hero">主人公立ち絵 → assets/portraits/hero_bust.png (320×400)</option>
             <option value="port_guard">騎士立ち絵 → assets/portraits/guard_bust.png (320×400)</option>
             <option value="port_gm2">ギルド長2表情シート → assets/portraits/guild_master_sheet.png (640×400)</option>
-            <option value="port_4x1">4表情シート (1280×400 / 4×1)</option>
+            <option value="port_custom">カスタム立ち絵 (320×400・元ファイル名)</option>
+            <option value="port_4x1">4表情シート (1280×400 / 4×1・元ファイル名)</option>
           </optgroup>
           <optgroup label="👾 モンスター (単体透過PNG)">
             <option value="mon_slime">スライム → assets/monsters/slime.png (128×128)</option>
             <option value="mon_goblin">ゴブリン → assets/monsters/goblin.png (128×128)</option>
-            <option value="mon_256">大型ボス用モンスター (256×256)</option>
+            <option value="mon_custom">カスタムモンスター (128×128・元ファイル名)</option>
+            <option value="mon_256">大型ボス用モンスター (256×256・元ファイル名)</option>
           </optgroup>
         </select>
       </div>
@@ -356,6 +358,10 @@
       <div class="field">
         <label class="field-label" for="outPath">保存パス / ファイル名（ZIP配置パス兼用）</label>
         <input type="text" id="outPath" value="assets/paperdoll/body_human_m.png" />
+        <label class="check-box" style="margin-top:2px;">
+          <input type="checkbox" id="chkUseOrigName" />
+          <span><strong>取り込んだ元ファイル名をそのまま出力名に使う</strong>（カスタム時は自動ON・拡張子は .png）</span>
+        </label>
       </div>
 
       <h2>2. 透過処理 ＆ 画質・位置調整</h2>
@@ -544,26 +550,28 @@
     // 1. 規格プリセット辞書 (SPEC v1.5.0 完全準拠)
     // =========================================================================
     const PRESETS = {
-      pd_body_m:     { w: 256,  h: 256, path: 'assets/paperdoll/body_human_m.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
-      pd_body_f:     { w: 256,  h: 256, path: 'assets/paperdoll/body_human_f.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
-      pd_traveler:   { w: 256,  h: 256, path: 'assets/paperdoll/armor_traveler.png',      fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
-      pd_knight:     { w: 256,  h: 256, path: 'assets/paperdoll/armor_knight.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
-      pd_helm:       { w: 256,  h: 256, path: 'assets/paperdoll/head_helm.png',           fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
-      pd_sword:      { w: 256,  h: 256, path: 'assets/paperdoll/weapon_sword.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
-      pd_custom:     { w: 256,  h: 256, path: 'assets/paperdoll/custom_equip.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4 },
+      pd_body_m:     { w: 256,  h: 256, path: 'assets/paperdoll/body_human_m.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: false },
+      pd_body_f:     { w: 256,  h: 256, path: 'assets/paperdoll/body_human_f.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: false },
+      pd_traveler:   { w: 256,  h: 256, path: 'assets/paperdoll/armor_traveler.png',      fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: false },
+      pd_knight:     { w: 256,  h: 256, path: 'assets/paperdoll/armor_knight.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: false },
+      pd_helm:       { w: 256,  h: 256, path: 'assets/paperdoll/head_helm.png',           fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: false },
+      pd_sword:      { w: 256,  h: 256, path: 'assets/paperdoll/weapon_sword.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: false },
+      pd_custom:     { w: 256,  h: 256, path: 'assets/paperdoll/custom_equip.png',        fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'paperdoll', cols: 4, rows: 4, useOrigName: true  },
 
-      tile_overworld:{ w: 192,  h: 96,  path: 'assets/tiles/overworld_48.png',            fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2 },
-      tile_town:     { w: 192,  h: 96,  path: 'assets/tiles/town_48.png',                 fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2 },
-      tile_custom:   { w: 384,  h: 192, path: 'assets/tiles/custom_tiles_48.png',         fit: 'stretch', interp: 'smooth', removeWhite: false, tileObjOnly: false, guide: 'tile',      cols: 8, rows: 4 },
+      tile_overworld:{ w: 192,  h: 96,  path: 'assets/tiles/overworld_48.png',            fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2, useOrigName: false },
+      tile_town:     { w: 192,  h: 96,  path: 'assets/tiles/town_48.png',                 fit: 'stretch', interp: 'smooth', removeWhite: true,  tileObjOnly: true,  guide: 'tile',      cols: 4, rows: 2, useOrigName: false },
+      tile_custom:   { w: 384,  h: 192, path: 'assets/tiles/custom_tiles_48.png',         fit: 'stretch', interp: 'smooth', removeWhite: false, tileObjOnly: false, guide: 'tile',      cols: 8, rows: 4, useOrigName: true  },
 
-      port_hero:     { w: 320,  h: 400, path: 'assets/portraits/hero_bust.png',           fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1 },
-      port_guard:    { w: 320,  h: 400, path: 'assets/portraits/guard_bust.png',          fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1 },
-      port_gm2:      { w: 640,  h: 400, path: 'assets/portraits/guild_master_sheet.png',  fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 2, rows: 1 },
-      port_4x1:      { w: 1280, h: 400, path: 'assets/portraits/char_sheet_4x1.png',      fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 4, rows: 1 },
+      port_hero:     { w: 320,  h: 400, path: 'assets/portraits/hero_bust.png',           fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1, useOrigName: false },
+      port_guard:    { w: 320,  h: 400, path: 'assets/portraits/guard_bust.png',          fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1, useOrigName: false },
+      port_gm2:      { w: 640,  h: 400, path: 'assets/portraits/guild_master_sheet.png',  fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 2, rows: 1, useOrigName: false },
+      port_custom:   { w: 320,  h: 400, path: 'assets/portraits/custom_portrait.png',     fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 1, rows: 1, useOrigName: true  },
+      port_4x1:      { w: 1280, h: 400, path: 'assets/portraits/char_sheet_4x1.png',      fit: 'bottom',  interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'portrait',  cols: 4, rows: 1, useOrigName: true  },
 
-      mon_slime:     { w: 128,  h: 128, path: 'assets/monsters/slime.png',                fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1 },
-      mon_goblin:    { w: 128,  h: 128, path: 'assets/monsters/goblin.png',               fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1 },
-      mon_256:       { w: 256,  h: 256, path: 'assets/monsters/boss.png',                 fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1 }
+      mon_slime:     { w: 128,  h: 128, path: 'assets/monsters/slime.png',                fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1, useOrigName: false },
+      mon_goblin:    { w: 128,  h: 128, path: 'assets/monsters/goblin.png',               fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1, useOrigName: false },
+      mon_custom:    { w: 128,  h: 128, path: 'assets/monsters/custom_monster.png',       fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1, useOrigName: true  },
+      mon_256:       { w: 256,  h: 256, path: 'assets/monsters/boss.png',                 fit: 'contain', interp: 'smooth', removeWhite: true,  tileObjOnly: false, guide: 'monster',   cols: 1, rows: 1, useOrigName: true  }
     };
 
     const app = {
@@ -669,12 +677,36 @@
       return PRESETS[el('presetSelect').value] || PRESETS.pd_body_m;
     }
 
-    function applyPreset(key) {
+    function toPngFilename(filename) {
+      const base = (filename || '').split(/[\/]/).pop().trim();
+      if (!base) return '';
+      const dot = base.lastIndexOf('.');
+      const stem = dot > 0 ? base.slice(0, dot) : base;
+      return `${stem}.png`;
+    }
+
+    function updateOutPathForCurrentPreset() {
+      const p = getCurrentPreset();
+      const useOrig = el('chkUseOrigName').checked;
+      if (useOrig && app.srcName) {
+        const lastSlash = p.path.lastIndexOf('/');
+        const dir = lastSlash >= 0 ? p.path.slice(0, lastSlash + 1) : '';
+        el('outPath').value = dir + toPngFilename(app.srcName);
+      } else {
+        el('outPath').value = p.path;
+      }
+    }
+
+    function applyPreset(key, opts = {}) {
       const p = PRESETS[key];
       if (!p) return;
+      const syncOrigCheck = opts.syncOrigCheck !== false;
       el('outWidth').value = p.w;
       el('outHeight').value = p.h;
-      el('outPath').value = p.path;
+      if (syncOrigCheck) {
+        el('chkUseOrigName').checked = Boolean(p.useOrigName);
+      }
+      updateOutPathForCurrentPreset();
       el('fitMode').value = p.fit;
       el('interpMode').value = p.interp;
       el('chkRemoveWhite').checked = p.removeWhite;
@@ -1016,23 +1048,30 @@
       img.onload = () => {
         URL.revokeObjectURL(url);
         app.srcImg = img;
-        // 元のファイル名からプリセットを自動推測
-        const low = file.name.toLowerCase();
-        if (low.includes('overworld')) el('presetSelect').value = 'tile_overworld';
-        else if (low.includes('town')) el('presetSelect').value = 'tile_town';
-        else if (low.includes('body_human_m')) el('presetSelect').value = 'pd_body_m';
-        else if (low.includes('body_human_f')) el('presetSelect').value = 'pd_body_f';
-        else if (low.includes('traveler')) el('presetSelect').value = 'pd_traveler';
-        else if (low.includes('knight')) el('presetSelect').value = 'pd_knight';
-        else if (low.includes('helm')) el('presetSelect').value = 'pd_helm';
-        else if (low.includes('sword')) el('presetSelect').value = 'pd_sword';
-        else if (low.includes('hero_bust')) el('presetSelect').value = 'port_hero';
-        else if (low.includes('guard_bust')) el('presetSelect').value = 'port_guard';
-        else if (low.includes('guild_master')) el('presetSelect').value = 'port_gm2';
-        else if (low.includes('slime')) el('presetSelect').value = 'mon_slime';
-        else if (low.includes('goblin')) el('presetSelect').value = 'mon_goblin';
+        const keepCurrentCustom = el('chkUseOrigName').checked || getCurrentPreset().useOrigName;
 
-        applyPreset(el('presetSelect').value);
+        if (!keepCurrentCustom) {
+          // 固定プリセット選択中のみ、元ファイル名からデフォルトプリセットを自動推測
+          const low = file.name.toLowerCase();
+          if (low.includes('overworld')) el('presetSelect').value = 'tile_overworld';
+          else if (low.includes('town')) el('presetSelect').value = 'tile_town';
+          else if (low.includes('body_human_m')) el('presetSelect').value = 'pd_body_m';
+          else if (low.includes('body_human_f')) el('presetSelect').value = 'pd_body_f';
+          else if (low.includes('traveler')) el('presetSelect').value = 'pd_traveler';
+          else if (low.includes('knight')) el('presetSelect').value = 'pd_knight';
+          else if (low.includes('helm')) el('presetSelect').value = 'pd_helm';
+          else if (low.includes('sword')) el('presetSelect').value = 'pd_sword';
+          else if (low.includes('hero_bust')) el('presetSelect').value = 'port_hero';
+          else if (low.includes('guard_bust')) el('presetSelect').value = 'port_guard';
+          else if (low.includes('guild_master')) el('presetSelect').value = 'port_gm2';
+          else if (low.includes('slime')) el('presetSelect').value = 'mon_slime';
+          else if (low.includes('goblin')) el('presetSelect').value = 'mon_goblin';
+          applyPreset(el('presetSelect').value, { syncOrigCheck: true });
+        } else {
+          // カスタム／元ファイル名維持モードでは現在のサイズ設定を保ったまま出力ファイル名だけ差し替え
+          updateOutPathForCurrentPreset();
+          renderConverted();
+        }
         showToast(`${file.name} を読み込みました`);
       };
       img.onerror = () => {
@@ -1056,7 +1095,8 @@
         handleSourceFile(e.dataTransfer?.files?.[0]);
       });
 
-      el('presetSelect').onchange = (e) => applyPreset(e.target.value);
+      el('presetSelect').onchange = (e) => applyPreset(e.target.value, { syncOrigCheck: true });
+      el('chkUseOrigName').onchange = () => updateOutPathForCurrentPreset();
       ['outWidth', 'outHeight', 'fitMode', 'interpMode', 'chkRemoveWhite', 'chkTileObjOnly', 'rngThreshold', 'rngScale', 'rngOffX', 'rngOffY'].forEach(id => {
         el(id).addEventListener('input', renderConverted);
         el(id).addEventListener('change', renderConverted);
