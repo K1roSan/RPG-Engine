@@ -1,7 +1,7 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.5.2 (仲間装備・ステータス切替・道具対象選択対応)
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.5.3 (敵防御力NaNバグ修正・仲間装備切替対応)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
@@ -1977,13 +1977,13 @@
           id, name: tpl.name || id,
           renderType: tpl.renderType || 'sprite',
           battleScale: tpl.battleScale || (tpl.renderType === 'paperdoll' ? 1.65 : 1.0),
-          hp: st.hp || 40, maxHp: st.hp || 40,
-          atk: st.atk || 12, def: st.def || 4, matk: st.matk || 10,
+          hp: Number(st.hp) || 40, maxHp: Number(st.hp) || 40,
+          atk: Number(st.atk) || 12, def: Number(st.def) || 4, matk: Number(st.matk) || 10,
           skills: tpl.skills || [],
-          rewardGold: tpl.rewardGold || 20, rewardSp: tpl.rewardSp || 2,
+          rewardGold: Number(tpl.rewardGold) || 20, rewardSp: Number(tpl.rewardSp) || 2,
           scoutable: tpl.scoutable !== false,
           onDefeat: tpl.onDefeat || [],
-          statuses: [], spriteCanvas: null, def: tpl
+          statuses: [], spriteCanvas: null, template: tpl
         });
       }
       if (enemies.length === 0) { resolve('win'); return; }
@@ -2015,7 +2015,7 @@
       });
 
       enemies.forEach((en, idx) => {
-        resolveEnemySpriteCanvas(en.def).then(spr => {
+        resolveEnemySpriteCanvas(en.template).then(spr => {
           en.spriteCanvas = spr;
           state.battle.renderer?.setEnemySprite(idx, spr);
         });
@@ -2172,7 +2172,8 @@
     if (action === 'attack') {
       state.battle.busy = true; setBattleCmdsDisabled(true);
       audio.playSe('se_attack');
-      const dmg = Math.max(3, aStats.atk - Math.floor(target.def * 0.5) + Math.floor(Math.random() * 5));
+      const tDef = Number(target.def) || 0;
+      const dmg = Math.max(3, (Number(aStats.atk) || 10) - Math.floor(tDef * 0.5) + Math.floor(Math.random() * 5));
       target.hp = Math.max(0, target.hp - dmg);
       addBattleLog(`${actor.name}の攻撃！ ${target.name}に ${dmg} のダメージ！`);
       state.battle.renderer?.playAttack(state.battle.targetIdx, dmg);
@@ -2203,7 +2204,8 @@
         addBattleLog(`${actor.name}は${sk.name}を唱えた！ 味方全体のHPが ${healAmt} 回復！`);
         waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, value: healAmt, isHeal: true, isAoe: false, magicLv: 2 }) || 700;
       } else {
-        const dmg = Math.max(4, Math.floor((sk.power || 18) + scaleBonus - target.def * 0.3));
+        const tDef = Number(target.def) || 0;
+        const dmg = Math.max(4, Math.floor((Number(sk.power) || 18) + scaleBonus - tDef * 0.3));
         const hitList = isAoe ? state.battle.enemies.filter(e => e.hp > 0) : [target];
         hitList.forEach(en => {
           en.hp = Math.max(0, en.hp - dmg);
