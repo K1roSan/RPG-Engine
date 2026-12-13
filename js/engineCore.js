@@ -1,7 +1,7 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.5
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.5.2 (仲間装備・ステータス切替・道具対象選択対応)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
@@ -13,6 +13,8 @@
 // =========================================================================
 (function (global) {
   const TILE_PX = 48;
+  const SHEET_SIZE = 512; // ペーパードール合成解像度 (128x128 x 4x4)
+  const ASSET_CACHE_BUST = String(Date.now());
   const SAVE_PREFIX = 'open_json_rpg_save_v1_';
   const PROFILE_SCHEMA = 'open_json_rpg_profile_v1';
 
@@ -153,7 +155,8 @@
     },
     npcsRuntime: [],
     ui: {
-      activeModal: null
+      activeModal: null,
+      selectedActorId: null
     },
     dialog: {
       active: false,
@@ -351,8 +354,10 @@
   // =========================================================================
   const assets = {
     images: {},
+    cleanImages: {},
     imagePromises: {},
     tilesets: {},
+    tileCellCache: {},
     paperdollCache: {},
     paperdollFront: {},
     portraitCache: {}
@@ -362,6 +367,77 @@
     if (!path) return '';
     if (isAbsoluteUrl(path)) return path;
     return joinUrl(state.assetBaseUrl, path);
+  }
+
+  function withCacheBust(url) {
+    if (!url || /^(data:|blob:)/i.test(url)) return url;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}v=${ASSET_CACHE_BUST}`;
+  }
+
+  /**
+   * 四隅が不透明な純白背景だった場合のみ、外周から繋がる白背景を自動透過する安全フィルタ
+   * （すでに透過PNGの場合は何もしないため高速・無劣化）
+   */
+  function stripOuterWhiteBgIfOpaque(srcCanvas) {
+    const w = srcCanvas.width, h = srcCanvas.height;
+    if (w < 2 || h < 2) return srcCanvas;
+    const g = srcCanvas.getContext('2d', { willReadFrequently: true });
+    let imgData;
+    try {
+      imgData = g.getImageData(0, 0, w, h);
+    } catch (_) {
+      return srcCanvas;
+    }
+    const d = imgData.data;
+    const isNearWhite = (idx) => d[idx + 3] > 235 && d[idx] >= 242 && d[idx + 1] >= 242 && d[idx + 2] >= 242;
+    const corners = [0, (w - 1) * 4, ((h - 1) * w) * 4, (w * h - 1) * 4];
+    if (!corners.every(isNearWhite)) return srcCanvas;
+
+    const visited = new Uint8Array(w * h);
+    const queue = new Int32Array(w * h);
+    let head = 0, tail = 0;
+    const enqueue = (x, y) => {
+      const p = y * w + x;
+      if (visited[p]) return;
+      const i = p * 4;
+      if (d[i + 3] < 16 || (d[i] >= 236 && d[i + 1] >= 236 && d[i + 2] >= 236)) {
+        visited[p] = 1;
+        queue[tail++] = p;
+      }
+    };
+    for (let x = 0; x < w; x++) { enqueue(x, 0); enqueue(x, h - 1); }
+    for (let y = 0; y < h; y++) { enqueue(0, y); enqueue(w - 1, y); }
+
+    while (head < tail) {
+      const p = queue[head++];
+      d[p * 4 + 3] = 0;
+      const x = p % w, y = (p / w) | 0;
+      if (x > 0) enqueue(x - 1, y);
+      if (x < w - 1) enqueue(x + 1, y);
+      if (y > 0) enqueue(x, y - 1);
+      if (y < h - 1) enqueue(x, y + 1);
+    }
+    g.putImageData(imgData, 0, 0);
+    return srcCanvas;
+  }
+
+  function getCleanSpriteCanvas(url, img, targetSize = SHEET_SIZE) {
+    if (!img) return null;
+    const key = `${url}|${targetSize}`;
+    if (assets.cleanImages[key]) return assets.cleanImages[key];
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const c = document.createElement('canvas');
+    c.width = targetSize;
+    c.height = targetSize;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = iw > targetSize;
+    if (g.imageSmoothingEnabled) g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, iw, ih, 0, 0, targetSize, targetSize);
+    stripOuterWhiteBgIfOpaque(c);
+    assets.cleanImages[key] = c;
+    return c;
   }
 
   function loadImage(url) {
@@ -376,13 +452,17 @@
         assets.images[url] = img;
         assets.paperdollCache = {};
         assets.paperdollFront = {};
+        assets.tileCellCache = {};
+        if (state.ui.activeModal === 'modal-status') renderStatusModal();
+        else if (state.ui.activeModal === 'modal-party') renderPartyModal();
+        else if (state.ui.activeModal === 'modal-profile') renderProfileModal();
         resolve(img);
       };
       img.onerror = () => {
         assets.images[url] = null;
         resolve(null);
       };
-      img.src = url;
+      img.src = withCacheBust(url);
     });
     assets.imagePromises[url] = p;
     return p;
@@ -426,26 +506,30 @@
     if (assets.paperdollCache[sig]) return assets.paperdollCache[sig];
 
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
+    c.width = SHEET_SIZE;
+    c.height = SHEET_SIZE;
     const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
+    const splitY = Math.round(SHEET_SIZE * 0.75); // 上3行(正面・左・右) / 下1行(背面)
 
     const frontOrder = ['back', 'body', 'face', 'hair', 'legs', 'armor', 'head', 'shield', 'weapon'];
     const backOrder  = ['weapon', 'shield', 'body', 'face', 'hair', 'legs', 'armor', 'back', 'head'];
 
     let drewAny = false;
     frontOrder.forEach(slot => {
-      const img = urls[slot] ? assets.images[urls[slot]] : null;
+      const u = urls[slot];
+      const img = u ? assets.images[u] : null;
       if (img) {
-        g.drawImage(img, 0, 0, 256, 192, 0, 0, 256, 192);
+        const layerCanvas = getCleanSpriteCanvas(u, img, SHEET_SIZE);
+        g.drawImage(layerCanvas, 0, 0, SHEET_SIZE, splitY, 0, 0, SHEET_SIZE, splitY);
         drewAny = true;
       }
     });
     backOrder.forEach(slot => {
-      const img = urls[slot] ? assets.images[urls[slot]] : null;
+      const u = urls[slot];
+      const img = u ? assets.images[u] : null;
       if (img) {
-        g.drawImage(img, 0, 192, 256, 64, 0, 192, 256, 64);
+        const layerCanvas = getCleanSpriteCanvas(u, img, SHEET_SIZE);
+        g.drawImage(layerCanvas, 0, splitY, SHEET_SIZE, SHEET_SIZE - splitY, 0, splitY, SHEET_SIZE, SHEET_SIZE - splitY);
         drewAny = true;
       }
     });
@@ -460,17 +544,21 @@
   function getPaperDollFrontFrame(appearance = {}, equipment = {}) {
     const sheet = getPaperDollSheet(appearance, equipment);
     if (!sheet) return null;
+    const cellW = sheet.width / 4;
+    const cellH = sheet.height / 4;
     const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
+    c.width = 128;
+    c.height = 128;
     const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(sheet, 0, 0, 64, 64, 0, 0, 64, 64);
+    g.imageSmoothingEnabled = cellW > 128;
+    g.drawImage(sheet, 0, 0, cellW, cellH, 0, 0, 128, 128);
     return c;
   }
 
   function preloadGameAssets(game) {
     assets.tilesets = {};
+    assets.tileCellCache = {};
+    assets.cleanImages = {};
     assets.paperdollCache = {};
     assets.paperdollFront = {};
     assets.portraitCache = {};
@@ -482,6 +570,7 @@
         url,
         tileSize: def.tileSize || 48,
         cols: def.cols || 4,
+        rows: def.rows || null,
         img: null
       };
       loadImage(url).then(img => {
@@ -988,16 +1077,24 @@
   }
 
   function equipItem(actor, slot, itemId) {
+    if (!actor) return;
     if (!actor.equipment) actor.equipment = {};
-    const prev = actor.equipment[slot];
-    if (prev === itemId) return;
+    const prev = actor.equipment[slot] || null;
+    const next = itemId || null;
+    if (prev === next) return;
     if (prev) addItem(prev, 1);
-    if (itemId) {
-      if (!removeItem(itemId, 1)) return;
-      actor.equipment[slot] = itemId;
+    if (next) {
+      if (!removeItem(next, 1)) {
+        if (prev) removeItem(prev, 1);
+        return;
+      }
+      actor.equipment[slot] = next;
     } else {
       actor.equipment[slot] = null;
     }
+    const st = computeActorStats(actor);
+    if (typeof actor.hp === 'number') actor.hp = Math.min(actor.hp, st.maxHp);
+    if (typeof actor.mp === 'number') actor.mp = Math.min(actor.mp, st.maxMp);
     updateHud();
   }
 
@@ -1077,7 +1174,7 @@
         cv.height = 64;
         const g = cv.getContext('2d');
         g.imageSmoothingEnabled = false;
-        g.drawImage(spr, 0, 0, 64, 64);
+        g.imageSmoothingEnabled = true; g.drawImage(spr, 0, 0, spr.width, spr.height, 0, 0, 64, 64);
         slotEl.appendChild(cv);
         return true;
       }
@@ -1647,12 +1744,38 @@
   // =========================================================================
   // 13. マップ＆ペーパードール描画
   // =========================================================================
-  function drawTileFromSheet(ctx, tilesetId, tileCoord, sx, sy) {
+  function getTilesetCellCanvas(tilesetId, col, row, isOverlay = false) {
     const ts = assets.tilesets[tilesetId];
-    if (ts && ts.img && Array.isArray(tileCoord)) {
-      const [col, row] = tileCoord;
-      const s = ts.tileSize || 48;
-      ctx.drawImage(ts.img, col * s, row * s, s, s, sx, sy, TILE_PX, TILE_PX);
+    if (!ts || !ts.img) return null;
+    const key = `${tilesetId}|${col}|${row}|${isOverlay ? 1 : 0}`;
+    if (assets.tileCellCache[key]) return assets.tileCellCache[key];
+
+    const iw = ts.img.naturalWidth || ts.img.width;
+    const ih = ts.img.naturalHeight || ts.img.height;
+    const cols = ts.cols || 4;
+    // 解像度に依らず cols×rows グリッドから1セルを正確に自動計算（192x96でも1408x704でも一致）
+    const rows = ts.rows || Math.max(1, Math.round(ih / (iw / cols)));
+    const cw = iw / cols;
+    const ch = ih / rows;
+
+    const c = document.createElement('canvas');
+    c.width = TILE_PX;
+    c.height = TILE_PX;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = cw > TILE_PX * 1.5;
+    if (g.imageSmoothingEnabled) g.imageSmoothingQuality = 'high';
+    g.drawImage(ts.img, col * cw, row * ch, cw, ch, 0, 0, TILE_PX, TILE_PX);
+    if (isOverlay) stripOuterWhiteBgIfOpaque(c);
+    assets.tileCellCache[key] = c;
+    return c;
+  }
+
+  function drawTileFromSheet(ctx, tilesetId, tileCoord, sx, sy, isOverlay = false) {
+    if (!Array.isArray(tileCoord)) return false;
+    const [col, row] = tileCoord;
+    const cell = getTilesetCellCanvas(tilesetId, col, row, isOverlay);
+    if (cell) {
+      ctx.drawImage(cell, sx, sy, TILE_PX, TILE_PX);
       return true;
     }
     return false;
@@ -1668,7 +1791,13 @@
       col = ((stepCount % 2) * 2 + sub) % 4;
     }
     if (sheet) {
-      ctx.drawImage(sheet, col * 64, row * 64, 64, 64, px - 8, py - 14, 64, 64);
+      const cellW = sheet.width / 4;
+      const cellH = sheet.height / 4;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sheet, col * cellW, row * cellH, cellW, cellH, px - 8, py - 14, 64, 64);
+      ctx.restore();
     } else {
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(px + 12, py + 14, 24, 26);
@@ -1713,7 +1842,7 @@
     (mapRec.childrenEntries || []).forEach(entry => {
       const sx = Math.round(entry.x * TILE_PX - camX);
       const sy = Math.round(entry.y * TILE_PX - camY);
-      if (!drawTileFromSheet(ctx, tsId, entry.tile, sx, sy)) {
+      if (!drawTileFromSheet(ctx, tsId, entry.tile, sx, sy, true)) {
         ctx.fillStyle = '#fbbf24';
         ctx.fillRect(sx + 8, sy + 8, TILE_PX - 16, TILE_PX - 16);
       }
@@ -1732,7 +1861,7 @@
       const sx = Math.round(wp.x * TILE_PX - camX);
       const sy = Math.round(wp.y * TILE_PX - camY);
       ctx.save(); ctx.globalAlpha = pulse;
-      if (!drawTileFromSheet(ctx, tsId, wp.tile, sx, sy)) {
+      if (!drawTileFromSheet(ctx, tsId, wp.tile, sx, sy, true)) {
         ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(sx + 24, sy + 24, 14, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
@@ -1743,7 +1872,7 @@
       const sy = Math.round(w.y * TILE_PX - camY);
       const unlocked = evaluateCondition(w.when || w.condition);
       ctx.save(); ctx.globalAlpha = unlocked ? pulse : 0.32;
-      if (!drawTileFromSheet(ctx, tsId, w.tile, sx, sy)) {
+      if (!drawTileFromSheet(ctx, tsId, w.tile, sx, sy, true)) {
         ctx.fillStyle = unlocked ? '#a855f7' : '#64748b'; ctx.beginPath(); ctx.arc(sx + 24, sy + 24, 15, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
@@ -1757,7 +1886,7 @@
       const isOpened = obj.type === 'chest' && state.player.openedChests[cid];
       ctx.save();
       if (isOpened) ctx.globalAlpha = 0.4;
-      if (!drawTileFromSheet(ctx, tsId, obj.tile, sx, sy)) {
+      if (!drawTileFromSheet(ctx, tsId, obj.tile, sx, sy, true)) {
         ctx.fillStyle = obj.type === 'chest' ? '#fbbf24' : '#78350f';
         ctx.fillRect(sx + 6, sy + 6, TILE_PX - 12, TILE_PX - 12);
       }
@@ -2329,7 +2458,7 @@
     if (spr) {
       const g = cv.getContext('2d');
       g.imageSmoothingEnabled = false;
-      g.drawImage(spr, 0, 0, 64, 64);
+      g.imageSmoothingEnabled = true; g.drawImage(spr, 0, 0, spr.width, spr.height, 0, 0, 64, 64);
     }
     wrap.appendChild(cv);
 
@@ -2346,46 +2475,124 @@
     wrap.appendChild(info);
   }
 
+  function getAllControllableMembers() {
+    return [
+      ...state.player.party.map((m, idx) => ({ member: m, isRoster: false, idx })),
+      ...state.player.roster.map((m, idx) => ({ member: m, isRoster: true, idx }))
+    ];
+  }
+
+  function getSelectedMember(includeRoster = true) {
+    const list = includeRoster
+      ? getAllControllableMembers().map(x => x.member)
+      : state.player.party;
+    if (list.length === 0) return null;
+    const found = list.find(m => m.id === state.ui.selectedActorId);
+    if (found) return found;
+    state.ui.selectedActorId = list[0].id;
+    return list[0];
+  }
+
+  function buildMemberTabs(onSelect, includeRoster = true, labelPrefix = '') {
+    const entries = includeRoster
+      ? getAllControllableMembers()
+      : state.player.party.map((m, idx) => ({ member: m, isRoster: false, idx }));
+    if (entries.length <= 1 && !labelPrefix) return null;
+
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;padding:6px 8px;background:#070d1c;border:1px solid #334155;border-radius:8px;';
+    if (labelPrefix) {
+      const lbl = document.createElement('span');
+      lbl.style.cssText = 'font-size:11px;color:#94a3b8;font-weight:700;margin-right:2px;';
+      lbl.textContent = labelPrefix;
+      bar.appendChild(lbl);
+    }
+
+    const activeActor = getSelectedMember(includeRoster);
+    entries.forEach(({ member, isRoster }) => {
+      const isActive = activeActor && member.id === activeActor.id;
+      const btn = document.createElement('button');
+      btn.className = isActive ? 'action-btn primary' : 'action-btn';
+      btn.style.cssText = isActive
+        ? 'padding:5px 10px;font-size:12px;background:#1e293b;box-shadow:0 0 8px rgba(251,191,36,0.28);'
+        : 'padding:5px 10px;font-size:12px;opacity:0.85;';
+      btn.textContent = isRoster ? `${member.name} [待機]` : member.name;
+      btn.onclick = () => {
+        state.ui.selectedActorId = member.id;
+        onSelect(member);
+      };
+      bar.appendChild(btn);
+    });
+    return bar;
+  }
+
   function renderStatusModal() {
-    const hero = getHero();
-    if (!hero) return;
-    const st = computeActorStats(hero);
+    const actor = getSelectedMember(true);
+    if (!actor) return;
+    if (!actor.stats) actor.stats = {};
+    if (!actor.equipment) actor.equipment = {};
+
+    const st = computeActorStats(actor);
     const itemsDb = state.game?.databases?.items || {};
+    const skillsDb = state.game?.databases?.skills || {};
     const wrap = document.getElementById('status-content');
     wrap.innerHTML = '';
+
+    // パーティ＆待機メンバー切替タブ
+    const tabs = buildMemberTabs(() => renderStatusModal(), true, 'キャラ切替:');
+    if (tabs) wrap.appendChild(tabs);
 
     const prevWrap = document.createElement('div');
     prevWrap.className = 'equip-preview-wrap';
     const cv = document.createElement('canvas');
     cv.className = 'equip-preview-canvas';
     cv.width = 64; cv.height = 64;
-    const spr = getPaperDollFrontFrame(hero.appearance, hero.equipment);
+    const spr = getPaperDollFrontFrame(actor.appearance, actor.equipment);
     if (spr) {
       const g = cv.getContext('2d');
-      g.imageSmoothingEnabled = false;
-      g.drawImage(spr, 0, 0, 64, 64);
+      g.imageSmoothingEnabled = true;
+      g.drawImage(spr, 0, 0, spr.width, spr.height, 0, 0, 64, 64);
     }
     prevWrap.appendChild(cv);
+
+    const isLeader = state.player.party[0]?.id === actor.id;
+    const isRoster = state.player.roster.some(m => m.id === actor.id);
+    const roleTag = isLeader
+      ? ' <span style="color:#fbbf24;font-size:11px;">[リーダー]</span>'
+      : (isRoster ? ' <span style="color:#94a3b8;font-size:11px;">[待機]</span>' : ' <span style="color:#38bdf8;font-size:11px;">[同行]</span>');
 
     const statsGrid = document.createElement('div');
     statsGrid.className = 'equip-stats-grid';
     statsGrid.innerHTML = `
-      <div><strong>${hero.name}</strong></div>
-      <div>HP: ${hero.hp}/${st.maxHp}</div>
-      <div>MP: ${hero.mp}/${st.maxMp}</div>
+      <div><strong>${actor.name}</strong>${roleTag}</div>
+      <div>HP: ${actor.hp}/${st.maxHp}</div>
+      <div>MP: ${actor.mp}/${st.maxMp}</div>
       <div>攻撃力: <strong>${st.atk}</strong></div>
       <div>防御力: <strong>${st.def}</strong></div>
       <div>魔力: <strong>${st.matk}</strong></div>
-      <div>SP: <strong style="color:#fbbf24;">${state.player.sp}</strong></div>
+      <div>素早さ: <strong>${st.spd}</strong></div>
+      <div>共有SP: <strong style="color:#fbbf24;">${state.player.sp}</strong></div>
     `;
     prevWrap.appendChild(statsGrid);
     wrap.appendChild(prevWrap);
 
+    if (Array.isArray(actor.skills) && actor.skills.length > 0) {
+      const skDiv = document.createElement('div');
+      skDiv.style.cssText = 'font-size:11.5px;color:#cbd5e1;margin-bottom:8px;padding:6px 10px;background:#070d1c;border:1px solid #334155;border-radius:6px;';
+      const names = actor.skills.map(id => {
+        const s = skillsDb[id];
+        return s ? `${s.name}(MP${s.mpCost || 0})` : id;
+      });
+      skDiv.innerHTML = `<strong style="color:#7dd3fc;">習得スキル:</strong> ${names.join(' / ')}`;
+      wrap.appendChild(skDiv);
+    }
+
     const slotLabels = { weapon: '武器', armor: '鎧・服', head: '兜・頭', shield: '盾', legs: '脚', back: 'マント' };
+    const alwaysShowSlots = new Set(['weapon', 'armor', 'head', 'shield']);
     Object.entries(slotLabels).forEach(([slot, label]) => {
-      const curId = hero.equipment?.[slot] || '';
+      const curId = actor.equipment?.[slot] || '';
       const owned = state.player.inventory.filter(inv => itemsDb[inv.id]?.type === slot && inv.qty > 0);
-      if (!curId && owned.length === 0) return;
+      if (!alwaysShowSlots.has(slot) && !curId && owned.length === 0) return;
 
       const row = document.createElement('div');
       row.className = 'equip-slot-row';
@@ -2408,7 +2615,10 @@
         opt.textContent = `${itemsDb[inv.id].name} (×${inv.qty})`;
         sel.appendChild(opt);
       });
-      sel.onchange = () => { equipItem(hero, slot, sel.value || null); renderStatusModal(); };
+      sel.onchange = () => {
+        equipItem(actor, slot, sel.value || null);
+        renderStatusModal();
+      };
       row.appendChild(sel);
       wrap.appendChild(row);
     });
@@ -2416,26 +2626,33 @@
     const spRow = document.createElement('div');
     spRow.className = 'dbg-row';
     spRow.style.marginTop = '8px';
-    const bHp = document.createElement('button');
-    bHp.className = 'action-btn primary';
-    bHp.textContent = 'SP5: 最大HP +15';
-    bHp.onclick = () => {
-      if (state.player.sp < 5) { showToast('SPが足りません'); return; }
-      state.player.sp -= 5;
-      hero.stats.maxHp = (hero.stats.maxHp || hero.maxHp) + 15;
-      hero.maxHp += 15; hero.hp += 15;
-      updateHud(); renderStatusModal();
+    const addSpBtn = (label, applyFn) => {
+      const b = document.createElement('button');
+      b.className = 'action-btn primary';
+      b.textContent = label;
+      b.onclick = () => {
+        if (state.player.sp < 5) { showToast('SPが足りません'); return; }
+        state.player.sp -= 5;
+        applyFn();
+        updateHud();
+        renderStatusModal();
+      };
+      spRow.appendChild(b);
     };
-    const bAtk = document.createElement('button');
-    bAtk.className = 'action-btn primary';
-    bAtk.textContent = 'SP5: 攻撃力 +3';
-    bAtk.onclick = () => {
-      if (state.player.sp < 5) { showToast('SPが足りません'); return; }
-      state.player.sp -= 5;
-      hero.stats.atk = (hero.stats.atk || 10) + 3;
-      updateHud(); renderStatusModal();
-    };
-    spRow.appendChild(bHp); spRow.appendChild(bAtk);
+    addSpBtn('SP5: 最大HP +15', () => {
+      actor.stats.maxHp = (actor.stats.maxHp || actor.maxHp || 100) + 15;
+      actor.maxHp = (actor.maxHp || 100) + 15;
+      actor.hp = (actor.hp || 0) + 15;
+    });
+    addSpBtn('SP5: 攻撃力 +3', () => {
+      actor.stats.atk = (actor.stats.atk || 10) + 3;
+    });
+    addSpBtn('SP5: 防御力 +2', () => {
+      actor.stats.def = (actor.stats.def || 5) + 2;
+    });
+    addSpBtn('SP5: 魔力 +3', () => {
+      actor.stats.matk = (actor.stats.matk || 10) + 3;
+    });
     wrap.appendChild(spRow);
   }
 
@@ -2443,11 +2660,27 @@
     const wrap = document.getElementById('items-content');
     const itemsDb = state.game?.databases?.items || {};
     wrap.innerHTML = '';
+
+    const target = getSelectedMember(false) || getHero();
+    const tabs = buildMemberTabs(() => renderItemsModal(), false, '対象キャラ:');
+    if (tabs) wrap.appendChild(tabs);
+
+    if (target) {
+      const tst = computeActorStats(target);
+      const info = document.createElement('div');
+      info.style.cssText = 'font-size:11.5px;color:#cbd5e1;margin-bottom:8px;padding:4px 8px;background:rgba(15,23,42,0.7);border-radius:5px;';
+      info.innerHTML = `選択中: <strong style="color:#fbbf24;">${target.name}</strong> (HP ${target.hp}/${tst.maxHp} / MP ${target.mp}/${tst.maxMp} / 攻${tst.atk} / 防${tst.def})`;
+      wrap.appendChild(info);
+    }
+
     if (state.player.inventory.length === 0) {
-      wrap.innerHTML = '<div style="font-size:12px;color:#94a3b8;">どうぐを持っていません</div>';
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:12px;color:#94a3b8;';
+      empty.textContent = 'どうぐを持っていません';
+      wrap.appendChild(empty);
       return;
     }
-    const hero = getHero();
+
     state.player.inventory.forEach(inv => {
       const def = itemsDb[inv.id];
       if (!def) return;
@@ -2461,20 +2694,26 @@
         const useBtn = document.createElement('button');
         useBtn.className = 'choice-btn'; useBtn.style.padding = '4px 10px'; useBtn.textContent = 'つかう';
         useBtn.onclick = () => {
-          if (!hero || !removeItem(inv.id, 1)) return;
-          const st = computeActorStats(hero);
-          if (def.healHp) hero.hp = Math.min(st.maxHp, hero.hp + def.healHp);
-          if (Array.isArray(def.cureStatuses) && hero.statuses) {
-            hero.statuses = hero.statuses.filter(s => !def.cureStatuses.includes(s.id));
+          if (!target || !removeItem(inv.id, 1)) return;
+          const st = computeActorStats(target);
+          if (def.healHp) target.hp = Math.min(st.maxHp, target.hp + def.healHp);
+          if (Array.isArray(def.cureStatuses) && target.statuses) {
+            target.statuses = target.statuses.filter(s => !def.cureStatuses.includes(s.id));
           }
-          audio.playSe('se_magic'); showToast(`${def.name}を使った！`);
+          audio.playSe('se_magic');
+          showToast(`${target.name}に${def.name}を使った！`);
           updateHud(); renderItemsModal();
         };
         acts.appendChild(useBtn);
       } else if (['weapon', 'armor', 'head', 'shield', 'legs', 'back'].includes(def.type)) {
         const eqBtn = document.createElement('button');
         eqBtn.className = 'action-btn primary'; eqBtn.style.padding = '4px 10px'; eqBtn.textContent = '装備';
-        eqBtn.onclick = () => { equipItem(hero, def.type, inv.id); showToast(`${def.name}を装備した！`); renderItemsModal(); };
+        eqBtn.onclick = () => {
+          if (!target) return;
+          equipItem(target, def.type, inv.id);
+          showToast(`${target.name}に${def.name}を装備した！`);
+          renderItemsModal();
+        };
         acts.appendChild(eqBtn);
       }
       row.appendChild(acts);
@@ -2485,41 +2724,93 @@
   function renderPartyModal() {
     const wrap = document.getElementById('party-content');
     wrap.innerHTML = '';
-    state.player.party.forEach((m, idx) => {
+
+    const createMemberRow = (m, idx, isRoster) => {
       const st = computeActorStats(m);
       const row = document.createElement('div');
       row.className = 'list-item';
-      row.innerHTML = `<span><strong>${m.name}</strong> (HP ${m.hp}/${st.maxHp} / 攻${st.atk} / 防${st.def})</span>`;
-      if (idx === 0) {
-        row.innerHTML += '<span style="color:#fbbf24;font-weight:700;">リーダー</span>';
-      } else {
-        const btn = document.createElement('button');
-        btn.className = 'close-btn'; btn.textContent = '待機へ';
-        btn.onclick = () => { state.player.party.splice(idx, 1); state.player.roster.push(m); updateHud(); renderPartyModal(); };
-        row.appendChild(btn);
+
+      const left = document.createElement('div');
+      left.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+
+      const cv = document.createElement('canvas');
+      cv.width = 40; cv.height = 40;
+      cv.style.cssText = 'width:40px;height:40px;border-radius:6px;border:1px solid #475569;background:#070d1c;flex-shrink:0;';
+      const spr = getPaperDollFrontFrame(m.appearance, m.equipment);
+      if (spr) {
+        const g = cv.getContext('2d');
+        g.imageSmoothingEnabled = true;
+        g.drawImage(spr, 0, 0, spr.width, spr.height, 0, 0, 40, 40);
       }
-      wrap.appendChild(row);
-    });
+      left.appendChild(cv);
+
+      const txt = document.createElement('div');
+      txt.innerHTML = `<strong>${m.name}</strong> ${(!isRoster && idx === 0) ? '<span style="color:#fbbf24;font-size:11px;">[リーダー]</span>' : ''}<div style="font-size:11px;color:#94a3b8;">HP ${m.hp}/${st.maxHp} ・ MP ${m.mp}/${st.maxMp} ・ 攻${st.atk} ・ 防${st.def} ・ 魔${st.matk}</div>`;
+      left.appendChild(txt);
+      row.appendChild(left);
+
+      const acts = document.createElement('div');
+      acts.className = 'list-item-actions';
+
+      const eqBtn = document.createElement('button');
+      eqBtn.className = 'action-btn primary';
+      eqBtn.style.padding = '4px 9px';
+      eqBtn.textContent = '装備・つよさ';
+      eqBtn.onclick = () => {
+        state.ui.selectedActorId = m.id;
+        openModal('modal-status');
+      };
+      acts.appendChild(eqBtn);
+
+      if (!isRoster && idx > 0) {
+        const leadBtn = document.createElement('button');
+        leadBtn.className = 'choice-btn';
+        leadBtn.style.padding = '4px 9px';
+        leadBtn.textContent = '先頭へ';
+        leadBtn.onclick = () => {
+          const picked = state.player.party.splice(idx, 1)[0];
+          state.player.party.unshift(picked);
+          state.ui.selectedActorId = picked.id;
+          updateHud(); renderPartyModal();
+          showToast(`${picked.name}を先頭（リーダー）にした！`);
+        };
+        acts.appendChild(leadBtn);
+
+        const waitBtn = document.createElement('button');
+        waitBtn.className = 'close-btn';
+        waitBtn.textContent = '待機へ';
+        waitBtn.onclick = () => {
+          state.player.party.splice(idx, 1);
+          state.player.roster.push(m);
+          updateHud(); renderPartyModal();
+        };
+        acts.appendChild(waitBtn);
+      } else if (isRoster) {
+        const joinBtn = document.createElement('button');
+        joinBtn.className = 'choice-btn';
+        joinBtn.style.padding = '4px 10px';
+        joinBtn.textContent = '同行させる';
+        joinBtn.onclick = () => {
+          if (state.player.party.length >= 4) { showToast('パーティは最大4人までです'); return; }
+          state.player.roster.splice(idx, 1);
+          state.player.party.push(m);
+          updateHud(); renderPartyModal();
+        };
+        acts.appendChild(joinBtn);
+      }
+
+      row.appendChild(acts);
+      return row;
+    };
+
+    state.player.party.forEach((m, idx) => wrap.appendChild(createMemberRow(m, idx, false)));
 
     if (state.player.roster.length > 0) {
       const h = document.createElement('div');
       h.style.cssText = 'font-size:12px;color:#7dd3fc;margin:8px 0 4px;';
       h.textContent = '待機メンバー';
       wrap.appendChild(h);
-      state.player.roster.forEach((m, idx) => {
-        const row = document.createElement('div');
-        row.className = 'list-item';
-        row.innerHTML = `<span><strong>${m.name}</strong> (HP ${m.hp}/${m.maxHp})</span>`;
-        const btn = document.createElement('button');
-        btn.className = 'choice-btn'; btn.style.padding = '4px 10px'; btn.textContent = '同行させる';
-        btn.onclick = () => {
-          if (state.player.party.length >= 4) { showToast('パーティは最大4人までです'); return; }
-          state.player.roster.splice(idx, 1); state.player.party.push(m);
-          updateHud(); renderPartyModal();
-        };
-        row.appendChild(btn);
-        wrap.appendChild(row);
-      });
+      state.player.roster.forEach((m, idx) => wrap.appendChild(createMemberRow(m, idx, true)));
     }
   }
 
@@ -2619,6 +2910,7 @@
       };
 
       state.player.party = [hero];
+      state.ui.selectedActorId = hero.id;
       state.player.roster = [];
       state.player.gold = Number(pCfg.initialGold) || 0;
       state.player.sp = Number(pCfg.initialSp) || 0;
@@ -3041,7 +3333,7 @@
     requestAnimationFrame(mainLoop);
   }
 
-  const DEFAULT_STORY_FALLBACK = {"engineVersion": "1.5.0", "meta": {"title": "草原のスライム討伐依頼（サンプルRPG）", "subtitle": "Open JSON RPG Engine デフォルトストーリー", "author": "RPGEngine Sample", "assetBaseUrl": "./assets/", "portraitFallbackToSprite": true, "allowProfileImport": true}, "assets": {"tilesets": {"overworld": {"url": "tiles/overworld_48.png", "tileSize": 48, "cols": 4}, "town": {"url": "tiles/town_48.png", "tileSize": 48, "cols": 4}}, "paperdoll": {"body_human_m": "paperdoll/body_human_m.png", "body_human_f": "paperdoll/body_human_f.png", "armor_traveler": "paperdoll/armor_traveler.png", "armor_knight": "paperdoll/armor_knight.png", "head_helm": "paperdoll/head_helm.png", "weapon_sword": "paperdoll/weapon_sword.png"}, "portraits": {"guild_master_sheet": {"url": "portraits/guild_master_sheet.png", "cols": 2, "rows": 1, "pixelArt": false, "expressions": {"normal": [0, 0], "smile": [1, 0]}}, "hero_bust": {"url": "portraits/hero_bust.png", "pixelArt": false}, "guard_bust": {"url": "portraits/guard_bust.png", "pixelArt": false}}, "effects": {"fx_fire": {"url": "effects/fx_fire.gif", "durationMs": 720, "sizePx": 116, "blend": "normal"}, "fx_heal": {"url": "effects/fx_heal.gif", "durationMs": 720, "sizePx": 116, "blend": "normal"}}, "audio": {"bgm_town": "audio/bgm_town.wav", "bgm_field": "audio/bgm_field.wav", "bgm_battle": "audio/bgm_battle.wav", "se_attack": "audio/se_attack.wav", "se_magic": "audio/se_magic.wav", "se_skill": "audio/se_skill.wav"}}, "databases": {"statuses": {"poison": {"name": "毒", "icon": "☠", "color": "#a855f7", "turnDamagePercent": 0.12, "defaultDuration": 3}, "paralysis": {"name": "麻痺", "icon": "⚡", "color": "#eab308", "skipTurnChance": 0.5, "defaultDuration": 2}}, "items": {"wood_sword": {"name": "見習いの剣", "type": "weapon", "price": 50, "stats": {"atk": 10}, "layerSprite": "weapon_sword"}, "traveler_clothes": {"name": "旅人の服", "type": "armor", "price": 50, "stats": {"def": 5}, "layerSprite": "armor_traveler"}, "iron_mail": {"name": "鉄の鎧", "type": "armor", "price": 180, "stats": {"def": 14}, "layerSprite": "armor_knight"}, "iron_helm": {"name": "鉄の兜", "type": "head", "price": 120, "stats": {"def": 6}, "layerSprite": "head_helm"}, "potion": {"name": "ポーション", "type": "consumable", "price": 30, "healHp": 45}, "antidote": {"name": "どくけし草", "type": "consumable", "price": 20, "cureStatuses": ["poison"]}}, "skills": {"fire": {"name": "ファイア", "category": "magic", "mpCost": 6, "target": "enemySingle", "effectType": "damage", "power": 24, "scaling": {"matk": 1.0}, "effectGif": "fx_fire", "magicCircle": {"colorMain": "#f97316", "colorSub": "#fde047"}, "se": "se_magic"}, "heal": {"name": "ヒール", "category": "magic", "mpCost": 7, "target": "allyAll", "effectType": "heal", "power": 40, "scaling": {"matk": 0.8}, "cureStatuses": ["poison"], "effectGif": "fx_heal", "magicCircle": {"colorMain": "#4ade80", "colorSub": "#fef08a"}, "se": "se_magic"}, "venom_bite": {"name": "どくの牙", "category": "skill", "mpCost": 4, "target": "enemySingle", "effectType": "damage", "power": 12, "applyStatus": {"id": "poison", "chance": 0.6, "duration": 3}, "se": "se_skill"}}, "enemies": {"slime": {"name": "スライム", "renderType": "sprite", "sprite": {"url": "monsters/slime.png"}, "stats": {"hp": 32, "atk": 10, "def": 3, "spd": 8}, "rewardGold": 25, "rewardSp": 3, "scoutable": true, "onDefeat": [{"type": "incVar", "var": "slime_kills", "amount": 1}]}, "goblin": {"name": "ゴブリン", "renderType": "sprite", "sprite": {"url": "monsters/goblin.png"}, "stats": {"hp": 48, "atk": 14, "def": 5, "spd": 10}, "skills": ["venom_bite"], "rewardGold": 45, "rewardSp": 5, "scoutable": true}, "bandit_knight": {"name": "はぐれ騎士", "renderType": "paperdoll", "appearance": {"body": "body_human_m", "armor": "armor_knight", "head": "head_helm", "weapon": "weapon_sword"}, "battleScale": 1.7, "stats": {"hp": 85, "atk": 19, "def": 10, "spd": 11}, "rewardGold": 120, "rewardSp": 10, "scoutable": false}}, "actors": {"hero": {"id": "hero", "name": "見習い冒険者", "portrait": "hero_bust", "appearance": {"body": "body_human_m"}, "stats": {"hp": 100, "maxHp": 100, "mp": 40, "maxMp": 40, "atk": 12, "def": 6, "matk": 14, "mdef": 8, "spd": 10}, "equipment": {"weapon": "wood_sword", "armor": "traveler_clothes", "head": null}, "skills": ["fire", "heal"]}}}, "player": {"actorId": "hero", "startMapId": "town_guild_hall", "startPos": {"x": 6, "y": 8}, "initialGold": 120, "initialSp": 10, "initialInventory": [{"id": "potion", "qty": 3}, {"id": "antidote", "qty": 2}], "initialFlags": {"quest_slime_accepted": false, "quest_slime_done": false, "boss_defeated": false}, "initialVars": {"slime_kills": 0}}, "worldTree": {"id": "field_start", "name": "はじまりの草原", "bgm": "bgm_field", "battleBiome": "grass", "tileset": "overworld", "tileLegend": {".": {"tile": [0, 0], "passable": true, "biome": "grass"}, "~": {"tile": [1, 0], "passable": false, "biome": "sea"}, "^": {"tile": [2, 0], "passable": false, "biome": "mountain"}, "T": {"tile": [3, 0], "passable": true, "biome": "forest"}, "=": {"tile": [0, 1], "passable": true, "biome": "grass"}}, "grid": ["~~~~~~~~~~~~~~~", "~^^TTT...TTT^^~", "~^T...===...T^~", "~T....===....T~", "~.....===.....~", "~..=========..~", "~.....===.....~", "~T....===....T~", "~^T.........T^~", "~^^TTT...TTT^^~", "~~~~~~~~~~~~~~~"], "encounters": {"rate": 0.22, "groups": [{"enemies": ["slime"], "weight": 55}, {"enemies": ["slime", "slime"], "weight": 25}, {"enemies": ["goblin"], "weight": 20}]}, "waypoints": [{"id": "wp_field_center", "name": "はじまりの草原・中央道", "x": 7, "y": 5, "tile": [3, 1], "unlockedByDefault": true}], "tileEvents": [{"id": "north_boss_ambush", "x": 7, "y": 2, "trigger": "onStep", "once": true, "when": {"flags": {"quest_slime_done": true, "boss_defeated": false}}, "events": [{"type": "dialog", "speaker": "はぐれ騎士", "portrait": "guard_bust", "portraitSide": "right", "text": "ほう、ギルドの依頼をこなした新人か。その鉄の鎧、俺が試してやろう！"}, {"type": "battle", "enemies": ["bandit_knight"], "canEscape": false, "onWin": [{"type": "setFlag", "flag": "boss_defeated", "value": true}, {"type": "giveGold", "amount": 300}, {"type": "giveItem", "itemId": "iron_helm", "qty": 1}, {"type": "dialog", "speaker": "はぐれ騎士", "portrait": "guard_bust", "portraitSide": "right", "text": "見事だ…！この『鉄の兜』を受け取れ。お前ならどの世界でも生き抜ける！"}]}]}], "children": [{"entryOnParent": {"x": 7, "y": 7, "tile": [1, 1], "label": "始まりの街"}, "returnToParent": {"x": 7, "y": 6, "dir": "up"}, "map": {"id": "town_guild_hall", "name": "始まりの街・ギルド前", "bgm": "bgm_town", "tileset": "town", "spawnFromParent": {"x": 6, "y": 9, "dir": "up"}, "exitTiles": [{"x": 6, "y": 10}, {"x": 7, "y": 10}], "tileLegend": {"#": {"tile": [1, 0], "passable": false}, ".": {"tile": [0, 0], "passable": true}, "_": {"tile": [2, 0], "passable": true}, ",": {"tile": [3, 0], "passable": true}, "E": {"tile": [0, 1], "passable": true}}, "grid": ["#############", "#,,_______,,#", "#,,_______,,#", "#,,_______,,#", "#,,___.___,,#", "#...........#", "#...........#", "#...........#", "#...........#", "#,,,,,.,,,,,,", "######EE#####"], "objects": [{"id": "starter_chest", "type": "chest", "x": 10, "y": 6, "tile": [1, 1], "passable": false, "reward": {"gold": 80, "items": [{"id": "potion", "qty": 2}]}}, {"id": "north_gate_fence", "type": "prop", "x": 6, "y": 1, "tile": [2, 1], "passable": false, "when": {"flags": {"quest_slime_done": false}}}], "waypoints": [{"id": "wp_town", "name": "始まりの街・転送陣", "x": 2, "y": 7, "tile": [3, 1], "unlockedByDefault": true}], "warps": [{"id": "warp_field_shortcut", "x": 10, "y": 8, "tile": [3, 1], "targetMapId": "field_start", "targetX": 7, "targetY": 5, "targetDir": "up", "se": "se_magic", "when": {"flags": {"quest_slime_accepted": true}}, "failMessage": "転送陣は封印されている。（ギルド長から依頼を受けると起動する）"}], "npcs": [{"id": "npc_guild_master", "name": "ギルド長アラン", "x": 6, "y": 3, "dir": "down", "defaultState": {"appearance": {"body": "body_human_m", "armor": "armor_traveler"}, "portrait": "guild_master_sheet", "expression": "normal"}, "states": [{"when": {"flags": {"quest_slime_done": true}}, "appearance": {"body": "body_human_m", "armor": "armor_knight", "head": "head_helm"}, "expression": "smile", "events": [{"type": "dialog", "expression": "smile", "text": "見事スライム討伐を達成したな！俺も敬意を表して正装（鉄の鎧と兜）に着替えたぞ！"}, {"type": "dialog", "expression": "smile", "text": "草原の北（座標7,2）にはぐれ騎士が現れたという噂がある。腕試しに行ってみるといい！"}, {"type": "healAll"}]}, {"when": {"flags": {"quest_slime_accepted": true}, "varsGte": {"slime_kills": 2}}, "expression": "smile", "events": [{"type": "dialog", "expression": "smile", "text": "おお！スライムを {{vars.slime_kills}} 体討伐してきたな！約束の報酬だ！"}, {"type": "giveGold", "amount": 200}, {"type": "giveItem", "itemId": "iron_mail", "qty": 1}, {"type": "setFlag", "flag": "quest_slime_done", "value": true}, {"type": "playSe", "se": "se_skill"}, {"type": "dialog", "expression": "smile", "text": "『鉄の鎧』を贈ろう！メニューの「装備」から着替えると見た目も変わるぞ！"}]}, {"when": {"flags": {"quest_slime_accepted": true}}, "events": [{"type": "dialog", "expression": "normal", "text": "南の出口か、右下の青い転送陣から草原へ出て、スライムを2体倒してきてくれ！（現在 {{vars.slime_kills}} / 2）"}, {"type": "healAll"}]}, {"when": {}, "events": [{"type": "dialog", "expression": "normal", "text": "ようこそ冒険者ギルドへ！まずは腕試しに、外の草原でスライムを2体討伐してきてくれないか？"}, {"type": "choice", "options": [{"label": "魔物討伐の依頼を受ける", "events": [{"type": "setFlag", "flag": "quest_slime_accepted", "value": true}, {"type": "setVar", "var": "slime_kills", "value": 0}, {"type": "playSe", "se": "se_skill"}, {"type": "dialog", "expression": "smile", "text": "頼んだぞ！右下の転送陣も起動した。傷ついたら戻ってくれば回復してやるぞ。"}]}, {"label": "少し考えてみる", "events": [{"type": "dialog", "expression": "normal", "text": "準備ができたらまた話しかけてくれ。"}]}]}]}]}, {"id": "npc_gate_guard", "name": "門番の騎士", "x": 8, "y": 5, "dir": "left", "defaultState": {"appearance": {"body": "body_human_m", "armor": "armor_knight", "head": "head_helm", "weapon": "weapon_sword"}, "portrait": "guard_bust"}, "states": [{"when": {"flags": {"quest_slime_done": true}}, "events": [{"type": "dialog", "portraitSide": "right", "text": "依頼達成おめでとう！北の柵も開放されたぞ。好きなだけ冒険を楽しんでくれ！"}]}, {"when": {"flags": {"quest_slime_accepted": true}}, "events": [{"type": "dialog", "portraitSide": "right", "text": "討伐依頼を受けたんだな！スライムは草原を歩けばすぐに出るぞ。"}]}, {"when": {}, "events": [{"type": "dialog", "portraitSide": "right", "text": "まずは北のカウンターにいるギルド長アランに話しかけて依頼を受けてみな！"}]}]}]}}]}};
+  const DEFAULT_STORY_FALLBACK = {"engineVersion": "1.5.0", "meta": {"title": "草原のスライム討伐依頼（サンプルRPG）", "subtitle": "Open JSON RPG Engine デフォルトストーリー", "author": "RPGEngine Sample", "assetBaseUrl": "./assets/", "portraitFallbackToSprite": true, "allowProfileImport": true}, "assets": {"tilesets": {"overworld": {"url": "tiles/overworld_48.png", "tileSize": 48, "cols": 4}, "town": {"url": "tiles/town_48.png", "tileSize": 48, "cols": 4}}, "paperdoll": {"body_human_m": "paperdoll/body_human_m.png", "body_human_f": "paperdoll/body_human_f.png", "armor_traveler": "paperdoll/armor_traveler.png", "armor_knight": "paperdoll/armor_knight.png", "head_helm": "paperdoll/head_helm.png", "weapon_sword": "paperdoll/weapon_sword.png"}, "portraits": {"guild_master_sheet": {"url": "portraits/guild_master_sheet.png", "cols": 2, "rows": 1, "pixelArt": false, "expressions": {"normal": [0, 0], "smile": [1, 0]}}, "hero_bust": {"url": "portraits/hero_bust.png", "pixelArt": false}, "guard_bust": {"url": "portraits/guard_bust.png", "pixelArt": false}}, "effects": {"fx_fire": {"url": "effects/fx_fire.gif", "durationMs": 720, "sizePx": 116, "blend": "normal"}, "fx_heal": {"url": "effects/fx_heal.gif", "durationMs": 720, "sizePx": 116, "blend": "normal"}}, "audio": {"bgm_town": "audio/bgm_town.wav", "bgm_field": "audio/bgm_field.wav", "bgm_battle": "audio/bgm_battle.wav", "se_attack": "audio/se_attack.wav", "se_magic": "audio/se_magic.wav", "se_skill": "audio/se_skill.wav"}}, "databases": {"statuses": {"poison": {"name": "毒", "icon": "☠", "color": "#a855f7", "turnDamagePercent": 0.12, "defaultDuration": 3}, "paralysis": {"name": "麻痺", "icon": "⚡", "color": "#eab308", "skipTurnChance": 0.5, "defaultDuration": 2}}, "items": {"wood_sword": {"name": "見習いの剣", "type": "weapon", "price": 50, "stats": {"atk": 10}, "layerSprite": "weapon_sword"}, "traveler_clothes": {"name": "旅人の服", "type": "armor", "price": 50, "stats": {"def": 5}, "layerSprite": "armor_traveler"}, "iron_mail": {"name": "鉄の鎧", "type": "armor", "price": 180, "stats": {"def": 14}, "layerSprite": "armor_knight"}, "iron_helm": {"name": "鉄の兜", "type": "head", "price": 120, "stats": {"def": 6}, "layerSprite": "head_helm"}, "potion": {"name": "ポーション", "type": "consumable", "price": 30, "healHp": 45}, "antidote": {"name": "どくけし草", "type": "consumable", "price": 20, "cureStatuses": ["poison"]}}, "skills": {"fire": {"name": "ファイア", "category": "magic", "mpCost": 6, "target": "enemySingle", "effectType": "damage", "power": 24, "scaling": {"matk": 1.0}, "effectGif": "fx_fire", "magicCircle": {"colorMain": "#f97316", "colorSub": "#fde047"}, "se": "se_magic"}, "heal": {"name": "ヒール", "category": "magic", "mpCost": 7, "target": "allyAll", "effectType": "heal", "power": 40, "scaling": {"matk": 0.8}, "cureStatuses": ["poison"], "effectGif": "fx_heal", "magicCircle": {"colorMain": "#4ade80", "colorSub": "#fef08a"}, "se": "se_magic"}, "venom_bite": {"name": "どくの牙", "category": "skill", "mpCost": 4, "target": "enemySingle", "effectType": "damage", "power": 12, "applyStatus": {"id": "poison", "chance": 0.6, "duration": 3}, "se": "se_skill"}}, "enemies": {"slime": {"name": "スライム", "renderType": "sprite", "sprite": {"url": "monsters/slime.png"}, "stats": {"hp": 32, "atk": 10, "def": 3, "spd": 8}, "rewardGold": 25, "rewardSp": 3, "scoutable": true, "onDefeat": [{"type": "incVar", "var": "slime_kills", "amount": 1}]}, "goblin": {"name": "ゴブリン", "renderType": "sprite", "sprite": {"url": "monsters/goblin.png"}, "stats": {"hp": 48, "atk": 14, "def": 5, "spd": 10}, "skills": ["venom_bite"], "rewardGold": 45, "rewardSp": 5, "scoutable": true}, "bandit_knight": {"name": "はぐれ騎士", "renderType": "paperdoll", "appearance": {"body": "body_human_m", "armor": "armor_knight", "head": "head_helm", "weapon": "weapon_sword"}, "battleScale": 1.7, "stats": {"hp": 85, "atk": 19, "def": 10, "spd": 11}, "rewardGold": 120, "rewardSp": 10, "scoutable": false}}, "actors": {"hero": {"id": "hero", "name": "見習い冒険者", "portrait": "hero_bust", "appearance": {"body": "body_human_m"}, "stats": {"hp": 100, "maxHp": 100, "mp": 40, "maxMp": 40, "atk": 12, "def": 6, "matk": 14, "mdef": 8, "spd": 10}, "equipment": {"weapon": "wood_sword", "armor": "traveler_clothes", "head": null}, "skills": ["fire", "heal"]}}}, "player": {"actorId": "hero", "startMapId": "town_guild_hall", "startPos": {"x": 6, "y": 8}, "initialGold": 120, "initialSp": 10, "initialInventory": [{"id": "potion", "qty": 3}, {"id": "antidote", "qty": 2}], "initialFlags": {"quest_slime_accepted": false, "quest_slime_done": false, "boss_defeated": false}, "initialVars": {"slime_kills": 0}}, "worldTree": {"id": "field_start", "name": "はじまりの草原", "bgm": "bgm_field", "battleBiome": "grass", "tileset": "overworld", "tileLegend": {".": {"tile": [0, 0], "passable": true, "biome": "grass"}, "~": {"tile": [1, 0], "passable": false, "biome": "sea"}, "^": {"tile": [2, 0], "passable": false, "biome": "mountain"}, "T": {"tile": [3, 0], "passable": true, "biome": "forest"}, "=": {"tile": [0, 1], "passable": true, "biome": "grass"}}, "grid": ["~~~~~~~~~~~~~~~", "~^^TTT...TTT^^~", "~^T...===...T^~", "~T....===....T~", "~.....===.....~", "~..=========..~", "~.....===.....~", "~T....===....T~", "~^T.........T^~", "~^^TTT...TTT^^~", "~~~~~~~~~~~~~~~"], "encounters": {"rate": 0.22, "groups": [{"enemies": ["slime"], "weight": 55}, {"enemies": ["slime", "slime"], "weight": 25}, {"enemies": ["goblin"], "weight": 20}]}, "waypoints": [{"id": "wp_field_center", "name": "はじまりの草原・中央道", "x": 7, "y": 5, "tile": [3, 1], "unlockedByDefault": true}], "tileEvents": [{"id": "north_boss_ambush", "x": 7, "y": 2, "trigger": "onStep", "once": true, "when": {"flags": {"quest_slime_done": true, "boss_defeated": false}}, "events": [{"type": "dialog", "speaker": "はぐれ騎士", "portrait": "guard_bust", "portraitSide": "right", "text": "ほう、ギルドの依頼をこなした新人か。その鉄の鎧、俺が試してやろう！"}, {"type": "battle", "enemies": ["bandit_knight"], "canEscape": false, "onWin": [{"type": "setFlag", "flag": "boss_defeated", "value": true}, {"type": "giveGold", "amount": 300}, {"type": "giveItem", "itemId": "iron_helm", "qty": 1}, {"type": "dialog", "speaker": "はぐれ騎士", "portrait": "guard_bust", "portraitSide": "right", "text": "見事だ…！この『鉄の兜』を受け取れ。お前ならどの世界でも生き抜ける！"}]}]}], "children": [{"entryOnParent": {"x": 7, "y": 7, "tile": [1, 1], "label": "始まりの街"}, "returnToParent": {"x": 7, "y": 6, "dir": "up"}, "map": {"id": "town_guild_hall", "name": "始まりの街・ギルド前", "bgm": "bgm_town", "tileset": "town", "spawnFromParent": {"x": 6, "y": 9, "dir": "up"}, "exitTiles": [{"x": 6, "y": 10}, {"x": 7, "y": 10}], "tileLegend": {"#": {"tile": [1, 0], "passable": false}, ".": {"tile": [0, 0], "passable": true}, "_": {"tile": [2, 0], "passable": true}, ",": {"tile": [3, 0], "passable": true}, "E": {"tile": [0, 1], "passable": true}}, "grid": ["#############", "#,,_______,,#", "#,,_______,,#", "#,,_______,,#", "#,,___.___,,#", "#...........#", "#...........#", "#...........#", "#...........#", "#,,,,,.,,,,,#", "######EE#####"], "objects": [{"id": "starter_chest", "type": "chest", "x": 10, "y": 6, "tile": [1, 1], "passable": false, "reward": {"gold": 80, "items": [{"id": "potion", "qty": 2}]}}, {"id": "north_gate_fence", "type": "prop", "x": 6, "y": 1, "tile": [2, 1], "passable": false, "when": {"flags": {"quest_slime_done": false}}}], "waypoints": [{"id": "wp_town", "name": "始まりの街・転送陣", "x": 2, "y": 7, "tile": [3, 1], "unlockedByDefault": true}], "warps": [{"id": "warp_field_shortcut", "x": 10, "y": 8, "tile": [3, 1], "targetMapId": "field_start", "targetX": 7, "targetY": 5, "targetDir": "up", "se": "se_magic", "when": {"flags": {"quest_slime_accepted": true}}, "failMessage": "転送陣は封印されている。（ギルド長から依頼を受けると起動する）"}], "npcs": [{"id": "npc_guild_master", "name": "ギルド長アラン", "x": 6, "y": 3, "dir": "down", "defaultState": {"appearance": {"body": "body_human_m", "armor": "armor_traveler"}, "portrait": "guild_master_sheet", "expression": "normal"}, "states": [{"when": {"flags": {"quest_slime_done": true}}, "appearance": {"body": "body_human_m", "armor": "armor_knight", "head": "head_helm"}, "expression": "smile", "events": [{"type": "dialog", "expression": "smile", "text": "見事スライム討伐を達成したな！俺も敬意を表して正装（鉄の鎧と兜）に着替えたぞ！"}, {"type": "dialog", "expression": "smile", "text": "草原の北（座標7,2）にはぐれ騎士が現れたという噂がある。腕試しに行ってみるといい！"}, {"type": "healAll"}]}, {"when": {"flags": {"quest_slime_accepted": true}, "varsGte": {"slime_kills": 2}}, "expression": "smile", "events": [{"type": "dialog", "expression": "smile", "text": "おお！スライムを {{vars.slime_kills}} 体討伐してきたな！約束の報酬だ！"}, {"type": "giveGold", "amount": 200}, {"type": "giveItem", "itemId": "iron_mail", "qty": 1}, {"type": "setFlag", "flag": "quest_slime_done", "value": true}, {"type": "playSe", "se": "se_skill"}, {"type": "dialog", "expression": "smile", "text": "『鉄の鎧』を贈ろう！メニューの「装備」から着替えると見た目も変わるぞ！"}]}, {"when": {"flags": {"quest_slime_accepted": true}}, "events": [{"type": "dialog", "expression": "normal", "text": "南の出口か、右下の青い転送陣から草原へ出て、スライムを2体倒してきてくれ！（現在 {{vars.slime_kills}} / 2）"}, {"type": "healAll"}]}, {"when": {}, "events": [{"type": "dialog", "expression": "normal", "text": "ようこそ冒険者ギルドへ！まずは腕試しに、外の草原でスライムを2体討伐してきてくれないか？"}, {"type": "choice", "options": [{"label": "魔物討伐の依頼を受ける", "events": [{"type": "setFlag", "flag": "quest_slime_accepted", "value": true}, {"type": "setVar", "var": "slime_kills", "value": 0}, {"type": "playSe", "se": "se_skill"}, {"type": "dialog", "expression": "smile", "text": "頼んだぞ！右下の転送陣も起動した。傷ついたら戻ってくれば回復してやるぞ。"}]}, {"label": "少し考えてみる", "events": [{"type": "dialog", "expression": "normal", "text": "準備ができたらまた話しかけてくれ。"}]}]}]}]}, {"id": "npc_gate_guard", "name": "門番の騎士", "x": 8, "y": 5, "dir": "left", "defaultState": {"appearance": {"body": "body_human_m", "armor": "armor_knight", "head": "head_helm", "weapon": "weapon_sword"}, "portrait": "guard_bust"}, "states": [{"when": {"flags": {"quest_slime_done": true}}, "events": [{"type": "dialog", "portraitSide": "right", "text": "依頼達成おめでとう！北の柵も開放されたぞ。好きなだけ冒険を楽しんでくれ！"}]}, {"when": {"flags": {"quest_slime_accepted": true}}, "events": [{"type": "dialog", "portraitSide": "right", "text": "討伐依頼を受けたんだな！スライムは草原を歩けばすぐに出るぞ。"}]}, {"when": {}, "events": [{"type": "dialog", "portraitSide": "right", "text": "まずは北のカウンターにいるギルド長アランに話しかけて依頼を受けてみな！"}]}]}]}}]}};
 
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('DOMContentLoaded', async () => {
