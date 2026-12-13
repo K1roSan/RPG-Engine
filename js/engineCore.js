@@ -1,7 +1,7 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.6.0 (魔導書・見取り習得・習熟度・スキルメニュー整理対応)
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.6.1 (習熟度Lv10=300回・見取り習得は術者Lv5以上条件対応)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
@@ -20,18 +20,19 @@
   const MOVE_KEY_CODES = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
   const OBSERVE_LEARN_MIN_DEFAULT = 30;
   const OBSERVE_LEARN_MAX_DEFAULT = 50;
-  // 習熟度テーブル（Lv.1は非常に弱い35%からスタートし、使い込むほど最大210%まで成長）
+  const OBSERVE_LEARN_MIN_CASTER_LV_DEFAULT = 5;
+  // 習熟度テーブル（Lv.1は非常に弱い35%からスタートし、300回でLv.10極意210%に到達）
   const SKILL_MASTERY_TABLE = [
-    { lv: 1,  uses: 0,  mult: 0.35, magicLv: 1, title: '見習い' },
-    { lv: 2,  uses: 3,  mult: 0.50, magicLv: 1, title: '初歩' },
-    { lv: 3,  uses: 7,  mult: 0.65, magicLv: 1, title: '入門' },
-    { lv: 4,  uses: 12, mult: 0.80, magicLv: 2, title: '熟練' },
-    { lv: 5,  uses: 18, mult: 1.00, magicLv: 2, title: '一人前' },
-    { lv: 6,  uses: 26, mult: 1.18, magicLv: 2, title: '達人' },
-    { lv: 7,  uses: 36, mult: 1.38, magicLv: 3, title: '熟達' },
-    { lv: 8,  uses: 48, mult: 1.60, magicLv: 3, title: '奥義' },
-    { lv: 9,  uses: 62, mult: 1.82, magicLv: 3, title: '極致' },
-    { lv: 10, uses: 80, mult: 2.10, magicLv: 3, title: '極意' }
+    { lv: 1,  uses: 0,   mult: 0.35, magicLv: 1, title: '見習い' },
+    { lv: 2,  uses: 6,   mult: 0.50, magicLv: 1, title: '初歩' },
+    { lv: 3,  uses: 15,  mult: 0.65, magicLv: 1, title: '入門' },
+    { lv: 4,  uses: 28,  mult: 0.80, magicLv: 2, title: '熟練' },
+    { lv: 5,  uses: 45,  mult: 1.00, magicLv: 2, title: '一人前' },
+    { lv: 6,  uses: 70,  mult: 1.18, magicLv: 2, title: '達人' },
+    { lv: 7,  uses: 105, mult: 1.38, magicLv: 3, title: '熟達' },
+    { lv: 8,  uses: 155, mult: 1.60, magicLv: 3, title: '奥義' },
+    { lv: 9,  uses: 220, mult: 1.82, magicLv: 3, title: '極致' },
+    { lv: 10, uses: 300, mult: 2.10, magicLv: 3, title: '極意' }
   ];
 
   const AI_PROMPT_TEMPLATE = `あなたは「Open JSON RPG Engine (v1.5.0)」用のゲームデータJSONを作成するRPGシナリオライター兼ゲームデザイナーです。
@@ -49,7 +50,7 @@
 7. 転送ポイント: warps (直接ワープ床) と waypoints (ファストトラベル拠点)。
 8. イベント床: tileEvents (trigger: "onStep" | "onInspect" | "onEnterMap", once: true, when: {...}, events: [...])。
 9. 敵は renderType: "sprite" または "paperdoll"（着せ替え人型）を指定可能。状態異常(statuses: poison, paralysis等)も使用可能。
-10. 魔導書・指南書アイテム: items に {"type": "book", "teachesSkill": "fire", "consumeOnRead": true} を定義可能。魔法・スキルは使い込むほど習熟度Lvが上がり、仲間が使うのを30〜50回(ランダム)見ると他メンバーも見取り習得可能。
+10. 魔導書・指南書アイテム: items に {"type": "book", "teachesSkill": "fire", "consumeOnRead": true} を定義可能。魔法・スキルは使い込むほど習熟度Lvが上がり（最大Lv.10=300回）、習熟Lv.5以上の仲間が使うのを30〜50回(ランダム)見ると他メンバーも見取り習得可能。
 
 【ユーザー要望】
 ここにあなたの作りたいRPGのストーリーや世界観を書いてください：
@@ -1221,6 +1222,11 @@
     return { min, max };
   }
 
+  function getObserveMinCasterLv(skillDef) {
+    const raw = skillDef?.observeMinCasterLv ?? state.game?.meta?.observeLearnMinCasterLv ?? OBSERVE_LEARN_MIN_CASTER_LV_DEFAULT;
+    return Math.max(1, Math.floor(Number(raw) || OBSERVE_LEARN_MIN_CASTER_LV_DEFAULT));
+  }
+
   function rollUniqueObserveTarget(skillId, min, max) {
     const usedTargets = new Set();
     [...state.player.party, ...state.player.roster].forEach(m => {
@@ -1237,8 +1243,10 @@
     return picked;
   }
 
-  function processAllyObservation(caster, skillId, skillDef) {
+  function processAllyObservation(caster, skillId, skillDef, casterLv = null) {
     if (!caster || !skillId || !skillDef || skillDef.learnableByWatch === false) return [];
+    const effectiveCasterLv = casterLv !== null ? Number(casterLv) : getSkillMasteryInfo(caster, skillId).lv;
+    if (effectiveCasterLv < getObserveMinCasterLv(skillDef)) return [];
     const results = [];
     const { min, max } = getObserveRange(skillDef);
 
@@ -2446,13 +2454,17 @@
       }
 
       // 習熟度カウントアップ ＆ 成長判定
+      const minCasterLv = getObserveMinCasterLv(sk);
       const growth = recordSkillUse(actor, paramId);
       if (growth.leveledUp) {
-        addBattleLog(`✨ ${actor.name}の「${sk.name}」が習熟 Lv.${growth.after.lv}（威力${growth.after.percent}%）に成長した！`);
+        const teachUnlockNote = (growth.after.lv === minCasterLv && sk.learnableByWatch !== false)
+          ? '（仲間が見取り習得できるようになった！）'
+          : '';
+        addBattleLog(`✨ ${actor.name}の「${sk.name}」が習熟 Lv.${growth.after.lv}（威力${growth.after.percent}%）に成長した！${teachUnlockNote}`);
       }
 
-      // 仲間からの見取り習得（生存している他メンバーが個別のランダム回数 30〜50回 で習得）
-      const obsEvents = processAllyObservation(actor, paramId, sk);
+      // 仲間からの見取り習得（術者が習熟Lv.5以上で発動した技を、他メンバーが個別のランダム回数30〜50回見ると習得）
+      const obsEvents = processAllyObservation(actor, paramId, sk, masteryBefore.lv);
       obsEvents.forEach(oev => {
         if (oev.type === 'learned') {
           audio.playSe('se_skill');
@@ -2986,7 +2998,9 @@
     } else if (curTab === 'observe') {
       const note = document.createElement('div');
       note.style.cssText = 'font-size:11px;color:#94a3b8;margin-bottom:8px;padding:6px 8px;background:rgba(15,23,42,0.7);border-radius:6px;line-height:1.5;';
-      note.textContent = '戦闘中に仲間が使う魔法・スキルを見続けると、各キャラごとにランダムな回数（30〜50回）で見取り習得できます。';
+      const { min: obsMin, max: obsMax } = getObserveRange(null);
+      const reqLv = getObserveMinCasterLv(null);
+      note.textContent = `戦闘中に習熟Lv.${reqLv}以上の仲間が使う魔法・スキルを見続けると、各キャラごとにランダムな回数（${obsMin}〜${obsMax}回）で見取り習得できます。`;
       wrap.appendChild(note);
 
       if (obsEntries.length === 0) {
