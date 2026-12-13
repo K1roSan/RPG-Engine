@@ -1,7 +1,7 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.7.0 (日英完全対応・多言語JSON・ブラウザ内蔵AI翻訳フォールバック対応)
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.7.1 (日英完全対応・英語辞書クォート構文エラー修正)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
@@ -352,7 +352,7 @@
       obsStage1: 'Observing',
       battleAppear: '{names} appeared!',
       battleJoiner: ', ',
-      battleCmdTitle: '▶ {name}'s Command',
+      battleCmdTitle: '▶ {name}\'s Command',
       battleStatusDmg: '{unit} took {dmg} {status} damage!',
       battleStatusSkip: '{unit} is afflicted by {status} and cannot move!',
       battleStatusCured: '{unit} recovered from {status}!',
@@ -363,19 +363,19 @@
       battleEnemiesAll: 'all enemies',
       battleSkillHit: '{actor} used {skill}[Lv.{lv}]! {dmg} damage to {target}!',
       battleTeachUnlocked: ' (Allies can now learn by watching!)',
-      battleMasteryUp: '✨ {actor}'s "{skill}" reached Mastery Lv.{lv} ({pct}% power)!{note}',
+      battleMasteryUp: '✨ {actor}\'s "{skill}" reached Mastery Lv.{lv} ({pct}% power)!{note}',
       battleObserveLearned: '💡 {member} learned "{skill}" by watching {caster}! (Mastery Lv.1)',
       battleObserveLearnedToast: '💡 {member} learned "{skill}"!',
       battleObserveStarted: '👀 {member} started observing "{skill}"...',
       battleDefend: '{actor} is defending!',
       battleItemHeal: '{actor} used {item}! Recovered {amt} HP!',
-      battleItemCure: '{actor}'s status ailments were cured!',
+      battleItemCure: '{actor}\'s status ailments were cured!',
       battleCannotScout: '{target} cannot be scouted!',
       battleScoutOk: 'Successfully scouted {target}! They joined you!',
       battleScoutFail: '{target} is on guard...',
       battleCannotRun: 'Cannot escape from this battle!',
       battleRunOk: 'Got away safely!',
-      battleRunFail: 'Couldn't escape!',
+      battleRunFail: 'Couldn\'t escape!',
       battleEnemySkill: '{enemy} used {skill}! {dmg} damage to {target}!',
       battleEnemyAttack: '{enemy} attacks! {dmg} damage to {target}!',
       battleDefeat: 'The party was wiped out...',
