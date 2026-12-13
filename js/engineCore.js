@@ -1,21 +1,24 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.6.1 (習熟度Lv10=300回・見取り習得は術者Lv5以上条件対応)
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.7.0 (日英完全対応・多言語JSON・ブラウザ内蔵AI翻訳フォールバック対応)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
 // ・上半身立ち絵 (左/右スロット・表情シート・掛け合い暗転・フォールバック)
 // ・フラグ/変数連動 NPC状態変化・オブジェクト出現・イベント床・転送ポイント
 // ・状態異常対応ターン制バトル ＆ 外部GIF/SE再生
-// ・【v1.5新機能】冒険者パスポート（ステータス・仲間・装備・スキル・見た目）
-//   のポータブルJSONエクスポート／インポート（未定義装備/アセット自動同梱マージ）
+// ・魔導書習得・習熟度(Lv1〜10=300回)・仲間からの見取り習得(術者Lv5以上・ランダム30〜50回)
+// ・多言語JSON({ja,en} / i18n辞書 / $ref外部言語パック) ＆ ブラウザ内蔵AI翻訳フォールバック
+// ・冒険者パスポート（別ゲーム間 キャラ・仲間・装備・習熟度引継ぎ）
 // =========================================================================
 (function (global) {
   const TILE_PX = 48;
   const SHEET_SIZE = 512; // ペーパードール合成解像度 (128x128 x 4x4)
   const ASSET_CACHE_BUST = String(Date.now());
   const SAVE_PREFIX = 'open_json_rpg_save_v1_';
+  const LANG_STORAGE_KEY = 'open_json_rpg_lang_v1';
+  const TR_CACHE_PREFIX = 'open_json_rpg_tr_cache_v1_';
   const PROFILE_SCHEMA = 'open_json_rpg_profile_v1';
   const MOVE_KEY_CODES = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
   const OBSERVE_LEARN_MIN_DEFAULT = 30;
@@ -23,41 +26,42 @@
   const OBSERVE_LEARN_MIN_CASTER_LV_DEFAULT = 5;
   // 習熟度テーブル（Lv.1は非常に弱い35%からスタートし、300回でLv.10極意210%に到達）
   const SKILL_MASTERY_TABLE = [
-    { lv: 1,  uses: 0,   mult: 0.35, magicLv: 1, title: '見習い' },
-    { lv: 2,  uses: 6,   mult: 0.50, magicLv: 1, title: '初歩' },
-    { lv: 3,  uses: 15,  mult: 0.65, magicLv: 1, title: '入門' },
-    { lv: 4,  uses: 28,  mult: 0.80, magicLv: 2, title: '熟練' },
-    { lv: 5,  uses: 45,  mult: 1.00, magicLv: 2, title: '一人前' },
-    { lv: 6,  uses: 70,  mult: 1.18, magicLv: 2, title: '達人' },
-    { lv: 7,  uses: 105, mult: 1.38, magicLv: 3, title: '熟達' },
-    { lv: 8,  uses: 155, mult: 1.60, magicLv: 3, title: '奥義' },
-    { lv: 9,  uses: 220, mult: 1.82, magicLv: 3, title: '極致' },
-    { lv: 10, uses: 300, mult: 2.10, magicLv: 3, title: '極意' }
+    { lv: 1,  uses: 0,   mult: 0.35, magicLv: 1, title: { ja: '見習い', en: 'Novice' } },
+    { lv: 2,  uses: 6,   mult: 0.50, magicLv: 1, title: { ja: '初歩',   en: 'Beginner' } },
+    { lv: 3,  uses: 15,  mult: 0.65, magicLv: 1, title: { ja: '入門',   en: 'Apprentice' } },
+    { lv: 4,  uses: 28,  mult: 0.80, magicLv: 2, title: { ja: '熟練',   en: 'Skilled' } },
+    { lv: 5,  uses: 45,  mult: 1.00, magicLv: 2, title: { ja: '一人前', en: 'Adept' } },
+    { lv: 6,  uses: 70,  mult: 1.18, magicLv: 2, title: { ja: '達人',   en: 'Expert' } },
+    { lv: 7,  uses: 105, mult: 1.38, magicLv: 3, title: { ja: '熟達',   en: 'Veteran' } },
+    { lv: 8,  uses: 155, mult: 1.60, magicLv: 3, title: { ja: '奥義',   en: 'Master' } },
+    { lv: 9,  uses: 220, mult: 1.82, magicLv: 3, title: { ja: '極致',   en: 'Virtuoso' } },
+    { lv: 10, uses: 300, mult: 2.10, magicLv: 3, title: { ja: '極意',   en: 'Grandmaster' } }
   ];
 
-  const AI_PROMPT_TEMPLATE = `あなたは「Open JSON RPG Engine (v1.5.0)」用のゲームデータJSONを作成するRPGシナリオライター兼ゲームデザイナーです。
+  const AI_PROMPT_TEMPLATE = `あなたは「Open JSON RPG Engine (v1.7.0)」用のゲームデータJSONを作成するRPGシナリオライター兼ゲームデザイナーです。
 以下の仕様を厳守し、説明文は付けずに有効なJSONのみを出力してください。
 
 【ルール】
-1. ルートキー: engineVersion("1.5.0"), meta, assets, databases, player, worldTree
+1. ルートキー: engineVersion("1.5.0"), meta, assets, databases, player, worldTree（任意で i18n）
 2. worldTree は無限に children で枝分かれ可能（フィールド→街→建物→ダンジョンB1F→B2F…）。
-   - 子マップ接続: { "entryOnParent": {"x":7,"y":7,"tile":[1,1],"label":"街名"}, "returnToParent": {"x":7,"y":6,"dir":"up"}, "map": { ... } }
+   - 子マップ接続: { "entryOnParent": {"x":7,"y":7,"tile":[1,1],"label":"街名"}, "returnToParent": {"x":7,"y":7,"dir":"down"}, "map": { ... } }
    - 子マップには spawnFromParent と exitTiles を設定。
 3. tileLegend + grid(文字列配列) でマップを描画。passable: true/false を指定。
 4. NPCは states 配列でフラグ(flags)や変数(varsGte)に応じてセリフ・立ち絵表情(expression)・見た目(appearance)を変化させる。
-5. イベントコマンド: dialog, choice, setFlag, setVar, incVar, if, healAll, giveGold, giveItem, takeItem, shop, inn, recruit, battle, warp, playBgm, playSe, toast。
+5. イベントコマンド: dialog, choice, setFlag, setVar, incVar, if, healAll, giveGold, giveItem, takeItem, shop, inn, recruit, battle, warp, playBgm, playSe, learnSkill, toast。
 6. テキスト内で {{vars.変数名}} や {{gold}} を展開可能。
 7. 転送ポイント: warps (直接ワープ床) と waypoints (ファストトラベル拠点)。
 8. イベント床: tileEvents (trigger: "onStep" | "onInspect" | "onEnterMap", once: true, when: {...}, events: [...])。
 9. 敵は renderType: "sprite" または "paperdoll"（着せ替え人型）を指定可能。状態異常(statuses: poison, paralysis等)も使用可能。
 10. 魔導書・指南書アイテム: items に {"type": "book", "teachesSkill": "fire", "consumeOnRead": true} を定義可能。魔法・スキルは使い込むほど習熟度Lvが上がり（最大Lv.10=300回）、習熟Lv.5以上の仲間が使うのを30〜50回(ランダム)見ると他メンバーも見取り習得可能。
+11. 多言語対応: 各テキストは {"ja":"日本語","en":"English"} 形式か、ルートの "i18n": {"en": {"日本語原文":"English"}}（または "$ref" 外部ファイル）で翻訳を同梱可能。
 
 【ユーザー要望】
 ここにあなたの作りたいRPGのストーリーや世界観を書いてください：
 （例：剣と魔法の学園を舞台に、地下遺跡の魔王を倒す短編RPGを作って）`;
 
   // =========================================================================
-  // 1. 共通ヘルパー・I18N
+  // 1. 共通ヘルパー・I18N ＆ 多言語JSON・ブラウザ内蔵AI翻訳フォールバック
   // =========================================================================
   const I18N = {
     ja: {
@@ -71,6 +75,8 @@
       warpBtn: '転送 [T]',
       interactBtn: 'しらべる [Enter]',
       menuBtn: 'メニュー [M]',
+      sideLauncherBtn: '📂 自分のJSONを読み込む',
+      sideProfileBtn: '👤 キャラ・仲間を引継ぎ',
       cmdAttack: 'こうげき',
       cmdMagic: 'まほう',
       cmdDefend: 'ぼうぎょ',
@@ -81,11 +87,186 @@
       noAction: '特に変わったものはないようだ',
       saved: '冒険データをセーブしました！',
       loaded: '冒険データをロードしました！',
+      saveFailed: 'セーブに失敗しました',
+      loadFailed: 'ロードに失敗しました',
       noSave: 'このゲームのセーブデータはまだありません',
       promptCopied: 'AI用プロンプトをクリップボードにコピーしました！',
+      promptShown: 'テキスト欄にAIプロンプトを表示しました',
       profileCopied: '冒険者プロフィールJSONをコピーしました！',
+      profileShown: 'テキスト欄にプロフィールJSONを表示しました',
+      profilePreviewShown: '現在のプロフィールJSONを表示しました',
       profileExported: '冒険者プロフィールJSONを保存しました！',
-      profileImported: '冒険者プロフィールを現在のゲームへ反映しました！'
+      profileImported: '冒険者プロフィールを現在のゲームへ反映しました！',
+      adPlaceholderNote: 'config/ads.js でタグを設定',
+      errExternalRef: '外部JSON読込失敗 ({status}): {url}',
+      errMissingMapId: 'マップ定義に id がありません',
+      errMissingWorldTree: 'JSONに必須の "worldTree" プロパティがありません。',
+      errInvalidProfile: 'プロフィールJSONが不正です。',
+      errUnsupportedSchema: '未対応の形式です（schema: "{schema}" が必要です）。',
+      errImportForbidden: 'このゲームでは外部キャラクターの引き継ぎが禁止されています。',
+      errJsonSyntax: 'JSON構文エラー: {msg}',
+      errUrlLoad: 'URL読込エラー: {msg}',
+      errJsonLoad: 'JSON読込エラー: {msg}',
+      errJsonLoadToast: 'JSONの読み込みに失敗しました',
+      errImportPrefix: 'インポートエラー: {msg}',
+      heroDefaultName: '主人公',
+      choiceFallback: '選択肢{n}',
+      choicePromptDefault: 'どうする？',
+      evHealedAll: 'パーティ全員のHP・MPが全回復した！',
+      evGotGold: '{amt} G を手に入れた！',
+      evGotItem: '{name} ×{qty} を手に入れた！',
+      evInnSpeaker: '宿屋',
+      evInnDefault: '一泊 {cost} G です。お休みになりますか？',
+      evInnStay: '泊まる ({cost} G)',
+      evCancel: 'やめる',
+      evNotEnoughGold: 'お金が足りません',
+      evInnRested: 'ぐっすり眠って全回復した！',
+      evShopSpeaker: 'ショップ',
+      evShopDefault: 'いらっしゃい！何をお求めですか？',
+      evShopBought: '{name}を購入した！',
+      evLearnedSkill: '📖 {actor}は「{skill}」を覚えた！（習熟Lv.1）',
+      evAlreadyAlly: '{name}はすでに仲間です',
+      evJoinedParty: '{name}がパーティに加わった！',
+      evJoinedRoster: '{name}が待機メンバーに加わった！',
+      evMapNotFound: 'マップが見つかりません: {id}',
+      evLeftToMap: '{name}へ出た',
+      evEnteredMap: '{name}に入った',
+      evWarpedTo: '{name}へ転送した！',
+      evWaypointUnlocked: '転送ポイント「{name}」が解放された！',
+      chestEmpty: '宝箱は空っぽだ',
+      chestSpeaker: '宝箱',
+      chestSomething: 'なにか',
+      chestJoiner: ' と ',
+      chestGot: '{items} を手に入れた！',
+      targetSingle: '単',
+      targetEnemyAll: '敵全',
+      targetAllyAll: '味全',
+      targetAllySingle: '味単',
+      obsStage4: 'あと少しで習得！',
+      obsStage3: 'コツを掴みかけている',
+      obsStage2: '動きを覚えている',
+      obsStage1: '観察中',
+      battleAppear: '{names} があらわれた！',
+      battleJoiner: '・',
+      battleCmdTitle: '▶ {name} のコマンド',
+      battleStatusDmg: '{unit}は{status}のダメージを {dmg} 受けた！',
+      battleStatusSkip: '{unit}は{status}で動けない！',
+      battleStatusCured: '{unit}の{status}が治った！',
+      battleAttack: '{actor}の攻撃！ {target}に {dmg} のダメージ！',
+      battleNotEnoughMp: '{actor}はMPが足りない！',
+      battleHealCast: '{actor}は{skill}[Lv.{lv}]を唱えた！ 味方全体のHPが {amt} 回復！',
+      battleStatusApplied: '{target}は{status}になった！',
+      battleEnemiesAll: '魔物全体',
+      battleSkillHit: '{actor}の{skill}[Lv.{lv}]！ {target}に {dmg} のダメージ！',
+      battleTeachUnlocked: '（仲間が見取り習得できるようになった！）',
+      battleMasteryUp: '✨ {actor}の「{skill}」が習熟 Lv.{lv}（威力{pct}%）に成長した！{note}',
+      battleObserveLearned: '💡 {member}は{caster}の動きを見て「{skill}」を見取り習得した！（習熟Lv.1）',
+      battleObserveLearnedToast: '💡 {member}は「{skill}」を覚えた！',
+      battleObserveStarted: '👀 {member}は「{skill}」のコツを観察し始めた…',
+      battleDefend: '{actor}は防御している！',
+      battleItemHeal: '{actor}は{item}を使った！ HPが {amt} 回復！',
+      battleItemCure: '{actor}の状態異常が回復した！',
+      battleCannotScout: '{target}はスカウトできない！',
+      battleScoutOk: '{target}のスカウトに成功！仲間になった！',
+      battleScoutFail: '{target}は警戒している…',
+      battleCannotRun: 'この戦いからは逃げられない！',
+      battleRunOk: 'うまく逃げ切った！',
+      battleRunFail: '逃げられなかった！',
+      battleEnemySkill: '{enemy}の{skill}！ {target}は {dmg} のダメージ！',
+      battleEnemyAttack: '{enemy}の攻撃！ {target}に {dmg} のダメージ！',
+      battleDefeat: 'パーティは全滅してしまった…',
+      battleVictory: '勝利した！ {gold} G と SP+{sp} を獲得！',
+      battleNoSkills: '{actor}は使える魔法・スキルがありません（魔導書か仲間の見取りで習得できます）',
+      battleNoItems: '使えるどうぐがありません',
+      battleSkillCount: '習得スキル ({n})',
+      battleItemStatusCure: ' 状態回復',
+      hudDefaultComplete: '★ サンプル依頼コンプリート！',
+      hudDefaultBossHint: '目標: 草原北(7,2)のはぐれ騎士へ',
+      hudDefaultSlimeQuest: '依頼: スライム討伐 ({n}/2)',
+      hudCompanions: '同行: {names}',
+      profileNoData: 'キャラクターデータがありません',
+      profileCounts: '（パーティ {p}名 / 待機 {r}名）',
+      profileStatsLine: 'HP {hp}/{maxHp} ・ MP {mp}/{maxMp} ・ 攻{atk} ・ 防{def} ・ 魔{matk}',
+      profileMoneyLine: '所持金: <strong style="color:#fde047;">{gold} G</strong> ・ SP:{sp} ・ 所持品:{inv}種',
+      profileEquipLine: '装備中: {list}',
+      noneLabel: 'なし',
+      noneParen: '（なし）',
+      memberSwitchLabel: 'キャラ切替:',
+      targetMemberLabel: '対象キャラ:',
+      tagLeader: '[リーダー]',
+      tagStandby: '[待機]',
+      tagAlly: '[同行]',
+      tagEquipped: '[装備中]',
+      statAtk: '攻撃力',
+      statDef: '防御力',
+      statMatk: '魔力',
+      statSpd: '素早さ',
+      statSharedSp: '共有SP',
+      tabEquip: '⚔ 装備・強化',
+      tabSkills: '✨ スキル ({n})',
+      tabObserve: '👀 見取り中 ({n})',
+      slotWeapon: '武器',
+      slotArmor: '鎧・服',
+      slotHead: '兜・頭',
+      slotShield: '盾',
+      slotLegs: '脚',
+      slotBack: 'マント',
+      notEnoughSp: 'SPが足りません',
+      spBtnHp: 'SP5: 最大HP +15',
+      spBtnAtk: 'SP5: 攻撃力 +3',
+      spBtnDef: 'SP5: 防御力 +2',
+      spBtnMatk: 'SP5: 魔力 +3',
+      noSkillsDesc: 'まだ魔法・スキルを覚えていません。どうぐ画面で「魔導書・指南書」を読むか、戦闘中に仲間の技を見続けると習得できます。',
+      catAll: 'すべて',
+      catAttackMagic: '攻撃魔法',
+      catAttackShort: '攻撃',
+      catHeal: '回復',
+      catSkill: '特技',
+      sortMastery: '順: 習熟Lv↓',
+      sortOrder: '順: 習得順',
+      masteryMax: '★MAX（極意）',
+      masteryProgress: '使用 {uses}/{next}回（次Lvまであと{rem}回）',
+      masteryPower: 'Lv.{lv}{star}（威力 {pct}%）',
+      skillBtnTitle: '習熟Lv.{lv}（威力{pct}%）{extra}',
+      skillBtnTitleMax: ' ★極意',
+      skillBtnTitleNext: ' / 次Lvまであと{rem}回',
+      observeNote: '戦闘中に習熟Lv.{lv}以上の仲間が使う魔法・スキルを見続けると、各キャラごとにランダムな回数（{min}〜{max}回）で見取り習得できます。',
+      observeEmpty: '現在、見取り中の魔法・スキルはありません。仲間と戦闘して技を見せてもらいましょう！',
+      observeCountLine: '観察回数: {count}回（必要回数はキャラ毎にランダム）',
+      itemsSelected: '選択中: <strong style="color:#fbbf24;">{name}</strong> (HP {hp}/{maxHp} / MP {mp}/{maxMp} / 攻{atk} / 防{def})',
+      itemsEmpty: 'どうぐを持っていません',
+      itemsCatEmpty: 'このカテゴリにアイテムはありません',
+      itemCatConsumable: '回復・消耗',
+      itemCatBook: '📖 魔導書・本',
+      itemCatEquip: '⚔ 装備',
+      bookSubText: '習得: {skill} (MP{mp}){once}',
+      bookOneTime: ' ・ 1回限り',
+      btnLearned: '習得済',
+      btnRead: '📖 よむ',
+      btnUse: 'つかう',
+      btnEquip: '装備',
+      alreadyKnowsSkill: '{actor}はすでに「{skill}」を覚えている',
+      usedItemToast: '{actor}に{item}を使った！',
+      equippedItemToast: '{actor}に{item}を装備した！',
+      partyEquipBtn: '装備・つよさ',
+      partyLeadBtn: '先頭へ',
+      partyLeadToast: '{name}を先頭（リーダー）にした！',
+      partyWaitBtn: '待機へ',
+      partyJoinBtn: '同行させる',
+      partyMaxToast: 'パーティは最大4人までです',
+      partyStandbyHeader: '待機メンバー',
+      warpEmpty: '解放済みの転送ポイントがありません',
+      warpGoBtn: '転送する',
+      debugInfo: '現在マップ: {map} ({x}, {y}) / 階層パス: {stack} / 変数: {vars}',
+      debugFlagsHeader: 'フラグ一覧（クリックでON/OFF切替テスト）',
+      debugNoFlags: 'フラグなし',
+      debugHealedAll: '全員全回復した',
+      gameLoadedToast: '「{title}」を読み込みました！{note}',
+      carriedOk: '（パーティを引き継ぎました！）',
+      carriedSkip: '（引継ぎスキップ: {msg}）',
+      langSwitchedEn: 'Switched to English',
+      langSwitchedJa: '日本語に切り替えました',
+      autoTrReady: '🌐 ブラウザAI自動翻訳を使用中'
     },
     en: {
       langBtn: '🌐 日本語',
@@ -98,6 +279,8 @@
       warpBtn: 'Warp [T]',
       interactBtn: 'Inspect [Enter]',
       menuBtn: 'Menu [M]',
+      sideLauncherBtn: '📂 Load Custom JSON',
+      sideProfileBtn: '👤 Transfer Party',
       cmdAttack: 'Attack',
       cmdMagic: 'Magic',
       cmdDefend: 'Defend',
@@ -108,13 +291,571 @@
       noAction: 'Nothing unusual here.',
       saved: 'Game progress saved!',
       loaded: 'Saved game loaded!',
+      saveFailed: 'Failed to save game.',
+      loadFailed: 'Failed to load saved game.',
       noSave: 'No save data found for this game.',
       promptCopied: 'AI prompt template copied to clipboard!',
+      promptShown: 'AI prompt shown in the text box.',
       profileCopied: 'Adventurer Profile JSON copied!',
+      profileShown: 'Profile JSON shown in the text box.',
+      profilePreviewShown: 'Current Profile JSON displayed.',
       profileExported: 'Adventurer Profile JSON downloaded!',
-      profileImported: 'Adventurer Profile imported into current game!'
+      profileImported: 'Adventurer Profile imported into current game!',
+      adPlaceholderNote: 'Configure tags in config/ads.js',
+      errExternalRef: 'Failed to load external JSON ({status}): {url}',
+      errMissingMapId: 'Map definition is missing "id".',
+      errMissingWorldTree: 'Required "worldTree" property is missing in JSON.',
+      errInvalidProfile: 'Invalid Profile JSON.',
+      errUnsupportedSchema: 'Unsupported format (requires schema: "{schema}").',
+      errImportForbidden: 'Importing external characters is disabled in this game.',
+      errJsonSyntax: 'JSON Syntax Error: {msg}',
+      errUrlLoad: 'URL Load Error: {msg}',
+      errJsonLoad: 'JSON Load Error: {msg}',
+      errJsonLoadToast: 'Failed to load JSON.',
+      errImportPrefix: 'Import Error: {msg}',
+      heroDefaultName: 'Hero',
+      choiceFallback: 'Option {n}',
+      choicePromptDefault: 'What will you do?',
+      evHealedAll: 'Party HP and MP fully restored!',
+      evGotGold: 'Obtained {amt} G!',
+      evGotItem: 'Obtained {name} ×{qty}!',
+      evInnSpeaker: 'Inn',
+      evInnDefault: 'A night costs {cost} G. Would you like to rest?',
+      evInnStay: 'Stay ({cost} G)',
+      evCancel: 'Cancel',
+      evNotEnoughGold: 'Not enough Gold.',
+      evInnRested: 'Slept soundly! Fully restored!',
+      evShopSpeaker: 'Shop',
+      evShopDefault: 'Welcome! What would you like to buy?',
+      evShopBought: 'Purchased {name}!',
+      evLearnedSkill: '📖 {actor} learned "{skill}"! (Mastery Lv.1)',
+      evAlreadyAlly: '{name} is already in your party.',
+      evJoinedParty: '{name} joined the party!',
+      evJoinedRoster: '{name} joined the standby roster!',
+      evMapNotFound: 'Map not found: {id}',
+      evLeftToMap: 'Exited to {name}',
+      evEnteredMap: 'Entered {name}',
+      evWarpedTo: 'Warped to {name}!',
+      evWaypointUnlocked: 'Waypoint "{name}" unlocked!',
+      chestEmpty: 'The treasure chest is empty.',
+      chestSpeaker: 'Treasure Chest',
+      chestSomething: 'something',
+      chestJoiner: ', ',
+      chestGot: 'Found {items}!',
+      targetSingle: '1',
+      targetEnemyAll: 'All',
+      targetAllyAll: 'Party',
+      targetAllySingle: 'Ally',
+      obsStage4: 'Almost learned!',
+      obsStage3: 'Getting the hang of it',
+      obsStage2: 'Learning the moves',
+      obsStage1: 'Observing',
+      battleAppear: '{names} appeared!',
+      battleJoiner: ', ',
+      battleCmdTitle: '▶ {name}'s Command',
+      battleStatusDmg: '{unit} took {dmg} {status} damage!',
+      battleStatusSkip: '{unit} is afflicted by {status} and cannot move!',
+      battleStatusCured: '{unit} recovered from {status}!',
+      battleAttack: '{actor} attacks! {dmg} damage to {target}!',
+      battleNotEnoughMp: '{actor} does not have enough MP!',
+      battleHealCast: '{actor} cast {skill}[Lv.{lv}]! Party recovered {amt} HP!',
+      battleStatusApplied: '{target} was inflicted with {status}!',
+      battleEnemiesAll: 'all enemies',
+      battleSkillHit: '{actor} used {skill}[Lv.{lv}]! {dmg} damage to {target}!',
+      battleTeachUnlocked: ' (Allies can now learn by watching!)',
+      battleMasteryUp: '✨ {actor}'s "{skill}" reached Mastery Lv.{lv} ({pct}% power)!{note}',
+      battleObserveLearned: '💡 {member} learned "{skill}" by watching {caster}! (Mastery Lv.1)',
+      battleObserveLearnedToast: '💡 {member} learned "{skill}"!',
+      battleObserveStarted: '👀 {member} started observing "{skill}"...',
+      battleDefend: '{actor} is defending!',
+      battleItemHeal: '{actor} used {item}! Recovered {amt} HP!',
+      battleItemCure: '{actor}'s status ailments were cured!',
+      battleCannotScout: '{target} cannot be scouted!',
+      battleScoutOk: 'Successfully scouted {target}! They joined you!',
+      battleScoutFail: '{target} is on guard...',
+      battleCannotRun: 'Cannot escape from this battle!',
+      battleRunOk: 'Got away safely!',
+      battleRunFail: 'Couldn't escape!',
+      battleEnemySkill: '{enemy} used {skill}! {dmg} damage to {target}!',
+      battleEnemyAttack: '{enemy} attacks! {dmg} damage to {target}!',
+      battleDefeat: 'The party was wiped out...',
+      battleVictory: 'Victory! Gained {gold} G and SP+{sp}!',
+      battleNoSkills: '{actor} has no usable skills yet (read a tome or observe allies).',
+      battleNoItems: 'No usable items.',
+      battleSkillCount: 'Skills ({n})',
+      battleItemStatusCure: ' Cure',
+      hudDefaultComplete: '★ Sample Quest Complete!',
+      hudDefaultBossHint: 'Goal: Meet Stray Knight at North Field (7,2)',
+      hudDefaultSlimeQuest: 'Quest: Defeat Slimes ({n}/2)',
+      hudCompanions: 'Allies: {names}',
+      profileNoData: 'No character data available.',
+      profileCounts: ' (Party {p} / Standby {r})',
+      profileStatsLine: 'HP {hp}/{maxHp} · MP {mp}/{maxMp} · ATK {atk} · DEF {def} · MAG {matk}',
+      profileMoneyLine: 'Gold: <strong style="color:#fde047;">{gold} G</strong> · SP:{sp} · Items:{inv}',
+      profileEquipLine: 'Equipped: {list}',
+      noneLabel: 'None',
+      noneParen: '(None)',
+      memberSwitchLabel: 'Member:',
+      targetMemberLabel: 'Target:',
+      tagLeader: '[Leader]',
+      tagStandby: '[Standby]',
+      tagAlly: '[Ally]',
+      tagEquipped: '[Equipped]',
+      statAtk: 'ATK',
+      statDef: 'DEF',
+      statMatk: 'MAG',
+      statSpd: 'SPD',
+      statSharedSp: 'Shared SP',
+      tabEquip: '⚔ Equip & SP',
+      tabSkills: '✨ Skills ({n})',
+      tabObserve: '👀 Learning ({n})',
+      slotWeapon: 'Weapon',
+      slotArmor: 'Armor',
+      slotHead: 'Head',
+      slotShield: 'Shield',
+      slotLegs: 'Legs',
+      slotBack: 'Back',
+      notEnoughSp: 'Not enough SP.',
+      spBtnHp: 'SP5: Max HP +15',
+      spBtnAtk: 'SP5: ATK +3',
+      spBtnDef: 'SP5: DEF +2',
+      spBtnMatk: 'SP5: MAG +3',
+      noSkillsDesc: 'No skills learned yet. Read a Magic Tome / Skill Book in Items, or watch allies use Lv.5+ skills in battle.',
+      catAll: 'All',
+      catAttackMagic: 'Attack Magic',
+      catAttackShort: 'Attack',
+      catHeal: 'Heal',
+      catSkill: 'Skills',
+      sortMastery: 'Sort: Mastery↓',
+      sortOrder: 'Sort: Learned',
+      masteryMax: '★MAX (Grandmaster)',
+      masteryProgress: 'Uses {uses}/{next} ({rem} to next Lv)',
+      masteryPower: 'Lv.{lv}{star} ({pct}% power)',
+      skillBtnTitle: 'Mastery Lv.{lv} ({pct}% power){extra}',
+      skillBtnTitleMax: ' ★MAX',
+      skillBtnTitleNext: ' / {rem} to next Lv',
+      observeNote: 'Watch allies use Mastery Lv.{lv}+ skills in battle to learn them after a random {min}–{max} uses (different per character).',
+      observeEmpty: 'Not currently observing any skills. Fight alongside allies using Lv.5+ skills!',
+      observeCountLine: 'Observed: {count} times (target count is random per character)',
+      itemsSelected: 'Selected: <strong style="color:#fbbf24;">{name}</strong> (HP {hp}/{maxHp} / MP {mp}/{maxMp} / ATK {atk} / DEF {def})',
+      itemsEmpty: 'No items in inventory.',
+      itemsCatEmpty: 'No items in this category.',
+      itemCatConsumable: 'Consumables',
+      itemCatBook: '📖 Tomes & Books',
+      itemCatEquip: '⚔ Equipment',
+      bookSubText: 'Learns: {skill} (MP{mp}){once}',
+      bookOneTime: ' · One-time',
+      btnLearned: 'Learned',
+      btnRead: '📖 Read',
+      btnUse: 'Use',
+      btnEquip: 'Equip',
+      alreadyKnowsSkill: '{actor} already knows "{skill}".',
+      usedItemToast: 'Used {item} on {actor}!',
+      equippedItemToast: 'Equipped {item} on {actor}!',
+      partyEquipBtn: 'Equip & Stats',
+      partyLeadBtn: 'Make Leader',
+      partyLeadToast: '{name} is now the party leader!',
+      partyWaitBtn: 'Standby',
+      partyJoinBtn: 'Join Party',
+      partyMaxToast: 'Party is full (max 4 members).',
+      partyStandbyHeader: 'Standby Members',
+      warpEmpty: 'No unlocked waypoints yet.',
+      warpGoBtn: 'Warp',
+      debugInfo: 'Map: {map} ({x}, {y}) / Stack: {stack} / Vars: {vars}',
+      debugFlagsHeader: 'Flags (click to toggle for testing)',
+      debugNoFlags: 'No flags',
+      debugHealedAll: 'Fully restored party!',
+      gameLoadedToast: 'Loaded "{title}"!{note}',
+      carriedOk: ' (Party transferred!)',
+      carriedSkip: ' (Transfer skipped: {msg})',
+      langSwitchedEn: 'Switched to English',
+      langSwitchedJa: '日本語に切り替えました',
+      autoTrReady: '🌐 Browser AI auto-translate active'
     }
   };
+
+  // index.html 内の静的要素（日本語原文→英語）を非破壊で翻訳する辞書
+  const STATIC_DOM_EN_BY_ID = {
+    'open-status': '⚔ Status & Equipment',
+    'open-items': '🎒 Items & Tomes',
+    'open-party': '👥 Party Formation',
+    'open-warp': '✨ Fast Travel',
+    'open-profile': '👤 Adventurer Passport',
+    'btn-save': '💾 Save Game',
+    'btn-load': '📂 Load Game',
+    'btn-side-launcher': '📂 Load Custom JSON',
+    'btn-side-profile': '👤 Transfer Party',
+    'btn-load-default': '🏠 Load Default RPG',
+    'btn-open-json-file': '📁 Select JSON File',
+    'btn-copy-ai-prompt': '📋 Copy AI Prompt',
+    'btn-run-pasted-json': '▶ Play Pasted JSON',
+    'btn-load-url': '🌐 Load from URL',
+    'btn-profile-download': '💾 Download Profile JSON',
+    'btn-profile-copy': '📋 Copy JSON',
+    'btn-profile-preview': '👁 Preview JSON',
+    'btn-profile-file': '📁 Import Profile File',
+    'btn-profile-apply': '✨ Apply Profile JSON',
+    'dbg-test-battle': '⚔ Test Battle',
+    'dbg-heal-all': '💚 Full Heal',
+    'dbg-add-gold': '💰 +500 G',
+    'dbg-export-json': '⬇ Export Current JSON'
+  };
+
+  const STATIC_TEXT_EN_MAP = {
+    '操作ガイド': 'Controls Guide',
+    '移動: 矢印キー / WASD / 十字キー': 'Move: Arrow Keys / WASD / D-Pad',
+    '会話・調査: Enter / Space': 'Talk / Inspect: Enter / Space',
+    'メニュー: Mキー': 'Menu: M Key',
+    '転送ポイント: Tキー': 'Waypoints: T Key',
+    'キャラ引継ぎ: Pキー': 'Transfer Party: P Key',
+    'デバッグ: Dキー': 'Debug: D Key',
+    '閉じる': 'Close',
+    'メインメニュー': 'Main Menu',
+    'つよさ・装備': 'Status & Equipment',
+    'どうぐ': 'Items',
+    'パーティ編成': 'Party Formation',
+    '転送ポイント': 'Waypoints',
+    'デバッグコンソール': 'Debug Console',
+    'JSONゲームランチャー': 'JSON Game Launcher',
+    '冒険者パスポート（キャラ・仲間引継ぎ）': 'Adventurer Passport (Party Transfer)',
+    '現在のキャラ・仲間を引き継いで新しいJSONを開始する': 'Carry over current party & items into the new JSON',
+    'ここにJSONファイルをドラッグ＆ドロップ': 'Drag & drop a JSON file here',
+    'ここにプロフィールJSONをドラッグ＆ドロップ': 'Drag & drop a Profile JSON file here',
+    '主人公を引き継ぐ': 'Import Hero',
+    '仲間・待機メンバーを引き継ぐ': 'Import Allies & Roster',
+    '装備・所持品を引き継ぐ': 'Import Equipment & Items',
+    '所持金・SPを引き継ぐ': 'Import Gold & SP'
+  };
+
+  function getSourceLang() {
+    return state.game?.meta?.defaultLang || state.game?.meta?.sourceLang || 'ja';
+  }
+
+  function getBaseText(val) {
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'string') return val;
+    if (typeof val === 'object') {
+      const src = getSourceLang();
+      if (typeof val[src] === 'string') return val[src];
+      if (typeof val.ja === 'string') return val.ja;
+      if (typeof val.en === 'string') return val.en;
+      const first = Object.values(val).find(v => typeof v === 'string');
+      return first || '';
+    }
+    return String(val);
+  }
+
+  // ブラウザ内蔵AI翻訳 (Chrome Translator API / ai.translator) + 任意カスタム翻訳エンドポイント対応
+  const autoTranslator = {
+    translators: {},
+    memCache: {},
+    pending: new Set(),
+    availabilityCache: {},
+    refreshTimer: null,
+
+    _pairKey(src, dst) { return `${src}->${dst}`; },
+
+    _loadStore(pair) {
+      if (this.memCache[pair]) return this.memCache[pair];
+      let obj = {};
+      try {
+        const raw = localStorage.getItem(TR_CACHE_PREFIX + pair);
+        if (raw) obj = JSON.parse(raw) || {};
+      } catch (_) {}
+      this.memCache[pair] = obj;
+      return obj;
+    },
+
+    _saveStore(pair) {
+      try {
+        const store = this.memCache[pair];
+        if (!store) return;
+        const keys = Object.keys(store);
+        if (keys.length > 600) {
+          keys.slice(0, keys.length - 500).forEach(k => delete store[k]);
+        }
+        localStorage.setItem(TR_CACHE_PREFIX + pair, JSON.stringify(store));
+      } catch (_) {}
+    },
+
+    getCached(src, dst, text) {
+      if (!text || src === dst) return null;
+      const store = this._loadStore(this._pairKey(src, dst));
+      return typeof store[text] === 'string' ? store[text] : null;
+    },
+
+    setCached(src, dst, text, translated) {
+      if (!text || !translated || src === dst) return;
+      const pair = this._pairKey(src, dst);
+      const store = this._loadStore(pair);
+      store[text] = translated;
+      this._saveStore(pair);
+    },
+
+    hasNativeSupport() {
+      return Boolean(global.Translator || (global.ai && global.ai.translator));
+    },
+
+    async getTranslatorInstance(src, dst) {
+      const pair = this._pairKey(src, dst);
+      if (this.translators[pair]) return this.translators[pair];
+      if (this.availabilityCache[pair] === 'no') return null;
+
+      try {
+        if (global.Translator && typeof global.Translator.create === 'function') {
+          if (typeof global.Translator.availability === 'function') {
+            const avail = await global.Translator.availability({ sourceLanguage: src, targetLanguage: dst });
+            if (avail === 'unavailable' || avail === 'no') {
+              this.availabilityCache[pair] = 'no';
+              return null;
+            }
+          }
+          const inst = await global.Translator.create({ sourceLanguage: src, targetLanguage: dst });
+          this.translators[pair] = inst;
+          this.availabilityCache[pair] = 'yes';
+          return inst;
+        }
+        if (global.ai && global.ai.translator && typeof global.ai.translator.create === 'function') {
+          if (typeof global.ai.translator.capabilities === 'function') {
+            const caps = await global.ai.translator.capabilities();
+            const avail = caps?.languagePairAvailable?.(src, dst);
+            if (avail === 'no') {
+              this.availabilityCache[pair] = 'no';
+              return null;
+            }
+          }
+          const inst = await global.ai.translator.create({ sourceLanguage: src, targetLanguage: dst });
+          this.translators[pair] = inst;
+          this.availabilityCache[pair] = 'yes';
+          return inst;
+        }
+      } catch (_) {
+        this.availabilityCache[pair] = 'no';
+      }
+      return null;
+    },
+
+    async translate(text, src, dst, timeoutMs = 2500) {
+      if (!text || typeof text !== 'string' || src === dst) return text;
+      if (src === 'ja' && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) return text;
+      const cached = this.getCached(src, dst, text);
+      if (cached) return cached;
+
+      // テンプレート変数 {{...}} を保護してから翻訳
+      const tokens = [];
+      const masked = text.replace(/\{\{\s*[^}]+?\s*\}\}/g, (m) => {
+        const idx = tokens.length;
+        tokens.push(m);
+        return `__RPGVAR${idx}__`;
+      });
+      const restore = (s) => String(s || '').replace(/__\s*RPGVAR(\d+)\s*__/gi, (_, i) => tokens[Number(i)] ?? '');
+
+      const runWithTimeout = (promise) => Promise.race([
+        promise,
+        new Promise(resolve => setTimeout(() => resolve(null), timeoutMs))
+      ]);
+
+      // 1. ブラウザ内蔵AI翻訳 (Chrome Translator API)
+      const inst = await runWithTimeout(this.getTranslatorInstance(src, dst));
+      if (inst && typeof inst.translate === 'function') {
+        try {
+          const raw = await runWithTimeout(inst.translate(masked));
+          if (raw && typeof raw === 'string') {
+            const out = restore(raw).trim();
+            if (out) {
+              this.setCached(src, dst, text, out);
+              return out;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2. 任意カスタム翻訳API (meta.translateApiUrl が設定されている場合)
+      const apiUrl = state.game?.meta?.translateApiUrl;
+      if (apiUrl) {
+        try {
+          const res = await runWithTimeout(fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: masked, source: src, target: dst })
+          }));
+          if (res && res.ok) {
+            const data = await res.json();
+            const raw = data?.translatedText || data?.text || data?.result;
+            if (raw && typeof raw === 'string') {
+              const out = restore(raw).trim();
+              if (out) {
+                this.setCached(src, dst, text, out);
+                return out;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      return text;
+    },
+
+    scheduleUiRefresh() {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = setTimeout(() => {
+        syncTitleTexts();
+        updateHud();
+        if (state.battle.active) {
+          renderBattleBars();
+          updateBattleCmdButtons();
+        }
+        refreshActiveModal();
+      }, 120);
+    },
+
+    queueLazy(text, src, dst) {
+      if (!text || src === dst) return;
+      if (src === 'ja' && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) return;
+      if (!this.hasNativeSupport() && !state.game?.meta?.translateApiUrl) return;
+      const key = `${src}|${dst}|${text}`;
+      if (this.pending.has(key) || this.getCached(src, dst, text)) return;
+      this.pending.add(key);
+      this.translate(text, src, dst, 4000).then(res => {
+        this.pending.delete(key);
+        if (res && res !== text) this.scheduleUiRefresh();
+      }).catch(() => this.pending.delete(key));
+    },
+
+    async pretranslateGameData() {
+      const src = getSourceLang();
+      const dst = state.lang;
+      if (!state.game || src === dst) return;
+      if (!this.hasNativeSupport() && !state.game?.meta?.translateApiUrl) return;
+
+      const dict = state.game.i18n?.[dst] || {};
+      const candidates = new Set();
+      const collect = (val) => {
+        if (typeof val !== 'string' || !val.trim()) return;
+        if (dict[val] || this.getCached(src, dst, val)) return;
+        candidates.add(val);
+      };
+
+      collect(state.game.meta?.title);
+      collect(state.game.meta?.subtitle);
+      Object.values(state.game.databases?.statuses || {}).forEach(x => collect(x?.name));
+      Object.values(state.game.databases?.items || {}).forEach(x => collect(x?.name));
+      Object.values(state.game.databases?.skills || {}).forEach(x => collect(x?.name));
+      Object.values(state.game.databases?.enemies || {}).forEach(x => collect(x?.name));
+      Object.values(state.game.databases?.actors || {}).forEach(x => collect(x?.name));
+      state.player.party.forEach(m => collect(m?.name));
+      state.player.roster.forEach(m => collect(m?.name));
+      Object.values(state.mapRegistry).forEach(m => {
+        collect(m?.name);
+        (m?.childrenEntries || []).forEach(c => collect(c?.label));
+        (m?.waypoints || []).forEach(w => collect(w?.name));
+        (m?.npcs || []).forEach(n => collect(n?.name));
+      });
+
+      if (candidates.size === 0) return;
+      let translatedAny = false;
+      for (const str of candidates) {
+        if (state.lang !== dst) return;
+        const out = await this.translate(str, src, dst, 3500);
+        if (out && out !== str) translatedAny = true;
+      }
+      if (translatedAny) this.scheduleUiRefresh();
+    }
+  };
+
+  function locText(val, fallback = '') {
+    if (val === null || val === undefined || val === '') return fallback;
+    const lang = state.lang;
+    const src = getSourceLang();
+
+    if (typeof val === 'object') {
+      if (typeof val[lang] === 'string') return val[lang];
+      if (lang !== 'ja' && typeof val.en === 'string') return val.en;
+      if (typeof val[src] === 'string') return val[src];
+      const first = Object.values(val).find(v => typeof v === 'string');
+      return first || fallback;
+    }
+
+    const str = String(val);
+    if (lang === src) return str;
+    const gameDict = state.game?.i18n?.[lang];
+    if (gameDict && typeof gameDict[str] === 'string') return gameDict[str];
+    const cached = autoTranslator.getCached(src, lang, str);
+    if (cached) return cached;
+    autoTranslator.queueLazy(str, src, lang);
+    return str;
+  }
+
+  async function locTextAsync(val, fallback = '') {
+    if (val === null || val === undefined || val === '') return fallback;
+    const lang = state.lang;
+    const src = getSourceLang();
+
+    if (typeof val === 'object') return locText(val, fallback);
+
+    const str = String(val);
+    if (lang === src) return str;
+    const gameDict = state.game?.i18n?.[lang];
+    if (gameDict && typeof gameDict[str] === 'string') return gameDict[str];
+    const cached = autoTranslator.getCached(src, lang, str);
+    if (cached) return cached;
+    return await autoTranslator.translate(str, src, lang, 2500);
+  }
+
+  function syncTitleTexts() {
+    if (!state.game) return;
+    const title = locText(state.game.meta?.title, 'Open JSON RPG Engine');
+    const sub = locText(state.game.meta?.subtitle, 'Open JSON RPG Engine');
+    document.title = title;
+    const tEl = document.getElementById('engineTitle');
+    const sEl = document.getElementById('gameSubtitle');
+    if (tEl) tEl.textContent = title;
+    if (sEl) sEl.textContent = sub;
+  }
+
+  function refreshActiveModal() {
+    const id = state.ui.activeModal;
+    if (id === 'modal-status') renderStatusModal();
+    else if (id === 'modal-items') renderItemsModal();
+    else if (id === 'modal-party') renderPartyModal();
+    else if (id === 'modal-warp') renderWarpModal();
+    else if (id === 'modal-profile') renderProfileModal();
+    else if (id === 'modal-debug') renderDebugModal();
+  }
+
+  function translateStaticDom() {
+    const isEn = state.lang === 'en';
+    Object.entries(STATIC_DOM_EN_BY_ID).forEach(([id, enTxt]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.dataset.i18nJa === undefined) el.dataset.i18nJa = el.textContent;
+      el.textContent = isEn ? enTxt : el.dataset.i18nJa;
+    });
+
+    document.querySelectorAll('h2, h3, h4, li, button, label, span, p, div').forEach(el => {
+      if (el.children.length > 0) return;
+      const cur = (el.textContent || '').trim();
+      if (!cur) return;
+      if (el.dataset.i18nJa === undefined) {
+        const cleanCur = cur.replace(/^[・•]\s*/, '');
+        if (STATIC_TEXT_EN_MAP[cur] || STATIC_TEXT_EN_MAP[cleanCur]) {
+          el.dataset.i18nJa = el.textContent;
+        } else {
+          return;
+        }
+      }
+      const orig = el.dataset.i18nJa;
+      const origTrim = orig.trim();
+      const origClean = origTrim.replace(/^[・•]\s*/, '');
+      const hasBullet = /^[・•]\s*/.test(origTrim);
+      if (isEn) {
+        const en = STATIC_TEXT_EN_MAP[origTrim] || STATIC_TEXT_EN_MAP[origClean];
+        if (en) el.textContent = hasBullet ? `• ${en}` : en;
+      } else {
+        el.textContent = orig;
+      }
+    });
+  }
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -204,8 +945,13 @@
     }
   };
 
-  function t(key) {
-    return (I18N[state.lang] && I18N[state.lang][key]) || I18N.ja[key] || key;
+  function t(key, params = null) {
+    const dict = I18N[state.lang] || I18N.ja;
+    let str = dict[key] ?? I18N.ja[key] ?? key;
+    if (params && typeof params === 'object') {
+      str = str.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? String(params[k]) : ''));
+    }
+    return str;
   }
 
   let toastTimer = null;
@@ -243,7 +989,7 @@
         });
       } else if (cfg.showPlaceholder) {
         el.classList.remove('has-ad');
-        el.innerHTML = `<div class="ad-placeholder-inner"><strong>${slotCfg.label || 'PR / Affiliate Slot'}</strong><span>config/ads.js でタグを設定</span></div>`;
+        el.innerHTML = `<div class="ad-placeholder-inner"><strong>${slotCfg.label || 'PR / Affiliate Slot'}</strong><span>${t('adPlaceholderNote')}</span></div>`;
       } else {
         el.classList.add('is-hidden');
       }
@@ -643,7 +1389,7 @@
     if (typeof working.$ref === 'string') {
       const refUrl = joinUrl(baseUrl, working.$ref);
       const res = await fetch(refUrl, { mode: 'cors' });
-      if (!res.ok) throw new Error(`外部JSON読込失敗 (${res.status}): ${refUrl}`);
+      if (!res.ok) throw new Error(t('errExternalRef', { status: res.status, url: refUrl }));
       const loaded = await res.json();
       const resolvedLoaded = await resolveRefs(loaded, refUrl, depth + 1);
       delete working.$ref;
@@ -665,7 +1411,7 @@
     state.waypointRegistry = {};
 
     function walk(mapNode, parentId, entryOnParent, returnToParent, ancestors) {
-      if (!mapNode || !mapNode.id) throw new Error('マップ定義に id がありません');
+      if (!mapNode || !mapNode.id) throw new Error(t('errMissingMapId'));
       const id = mapNode.id;
       const grid = Array.isArray(mapNode.grid) ? mapNode.grid : [];
       const height = mapNode.height || grid.length;
@@ -800,6 +1546,21 @@
 
     state.player.inventory.forEach(inv => collectItem(inv.id));
 
+    // 関連する多言語辞書(i18n)も同梱して別ゲームへ持ち越し可能にする
+    const embeddedI18n = {};
+    const gameI18n = state.game?.i18n || {};
+    const textKeysToCarry = new Set();
+    allMembers.forEach(m => { if (typeof m.name === 'string') textKeysToCarry.add(m.name); });
+    Object.values(embeddedItems).forEach(x => { if (typeof x?.name === 'string') textKeysToCarry.add(x.name); });
+    Object.values(embeddedSkills).forEach(x => { if (typeof x?.name === 'string') textKeysToCarry.add(x.name); });
+    Object.values(embeddedStatuses).forEach(x => { if (typeof x?.name === 'string') textKeysToCarry.add(x.name); });
+    Object.entries(gameI18n).forEach(([langCode, dict]) => {
+      if (!dict || typeof dict !== 'object') return;
+      const picked = {};
+      textKeysToCarry.forEach(k => { if (typeof dict[k] === 'string') picked[k] = dict[k]; });
+      if (Object.keys(picked).length > 0) embeddedI18n[langCode] = picked;
+    });
+
     // バトル一時状態異常は持ち越さずクリーンに書き出す
     const cleanMember = (m) => {
       const c = deepClone(m);
@@ -811,7 +1572,7 @@
       schema: PROFILE_SCHEMA,
       engineVersion: '1.5.0',
       exportedAt: new Date().toISOString(),
-      originTitle: state.game?.meta?.title || 'Unknown RPG',
+      originTitle: getBaseText(state.game?.meta?.title) || 'Unknown RPG',
       profile: {
         gold: state.player.gold,
         sp: state.player.sp,
@@ -823,6 +1584,7 @@
         items: embeddedItems,
         skills: embeddedSkills,
         statuses: embeddedStatuses,
+        i18n: embeddedI18n,
         assets: {
           paperdoll: embeddedPaperdoll,
           portraits: embeddedPortraits,
@@ -840,13 +1602,13 @@
    */
   function importPortableProfile(rawObj, opts = {}) {
     if (!rawObj || typeof rawObj !== 'object') {
-      throw new Error('プロフィールJSONが不正です。');
+      throw new Error(t('errInvalidProfile'));
     }
     if (rawObj.schema !== PROFILE_SCHEMA && !rawObj.profile) {
-      throw new Error(`未対応の形式です（schema: "${PROFILE_SCHEMA}" が必要です）。`);
+      throw new Error(t('errUnsupportedSchema', { schema: PROFILE_SCHEMA }));
     }
     if (state.game?.meta?.allowProfileImport === false) {
-      throw new Error('このゲームでは外部キャラクターの引き継ぎが禁止されています。');
+      throw new Error(t('errImportForbidden'));
     }
 
     const rules = state.game?.meta?.profileImportRules || {};
@@ -879,6 +1641,13 @@
     mergeMissing(state.game.databases.items, emb.items);
     mergeMissing(state.game.databases.skills, emb.skills);
     mergeMissing(state.game.databases.statuses, emb.statuses);
+    if (emb.i18n && typeof emb.i18n === 'object') {
+      if (!state.game.i18n) state.game.i18n = {};
+      Object.entries(emb.i18n).forEach(([langCode, dict]) => {
+        if (!state.game.i18n[langCode]) state.game.i18n[langCode] = {};
+        mergeMissing(state.game.i18n[langCode], dict);
+      });
+    }
 
     const embAssets = emb.assets || {};
     mergeMissing(state.game.assets.paperdoll, embAssets.paperdoll);
@@ -996,17 +1765,21 @@
     return true;
   }
 
-  function interpolateText(str) {
+  function interpolateRaw(str) {
     if (typeof str !== 'string') return '';
     return str.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, expr) => {
       const key = expr.trim();
       if (key === 'gold') return String(state.player.gold);
       if (key === 'sp') return String(state.player.sp);
-      if (key === 'player.name') return getHero()?.name || '主人公';
+      if (key === 'player.name') return locText(getHero()?.name, t('heroDefaultName'));
       if (key.startsWith('vars.')) return String(state.player.vars[key.slice(5)] ?? 0);
       if (key.startsWith('flags.')) return String(Boolean(state.player.flags[key.slice(6)]));
       return '';
     });
+  }
+
+  function interpolateText(val) {
+    return interpolateRaw(locText(val, ''));
   }
 
   function resolveNpcState(npcDef) {
@@ -1158,10 +1931,10 @@
 
   function getSkillTargetShort(sk) {
     if (!sk) return '';
-    if (sk.target === 'enemyAll') return '敵全';
-    if (sk.target === 'allyAll') return '味全';
-    if (sk.target === 'allySingle') return '味単';
-    return '単';
+    if (sk.target === 'enemyAll') return t('targetEnemyAll');
+    if (sk.target === 'allyAll') return t('targetAllyAll');
+    if (sk.target === 'allySingle') return t('targetAllySingle');
+    return t('targetSingle');
   }
 
   function getSkillMasteryInfo(actor, skillId) {
@@ -1186,7 +1959,7 @@
       mult: cur.mult,
       percent: Math.round(cur.mult * 100),
       magicLv: cur.magicLv,
-      title: cur.title,
+      title: locText(cur.title),
       isMax: !next,
       nextUses: next ? next.uses : null,
       remaining: next ? Math.max(0, next.uses - uses) : 0,
@@ -1278,10 +2051,10 @@
     const count = Number(obs?.count) || 0;
     const target = Math.max(1, Number(obs?.target) || 40);
     const ratio = clamp(count / target, 0, 0.98);
-    if (ratio >= 0.8) return { label: 'あと少しで習得！', color: '#fbbf24', ratio };
-    if (ratio >= 0.5) return { label: 'コツを掴みかけている', color: '#4ade80', ratio };
-    if (ratio >= 0.25) return { label: '動きを覚えている', color: '#38bdf8', ratio };
-    return { label: '観察中', color: '#94a3b8', ratio };
+    if (ratio >= 0.8) return { label: t('obsStage4'), color: '#fbbf24', ratio };
+    if (ratio >= 0.5) return { label: t('obsStage3'), color: '#4ade80', ratio };
+    if (ratio >= 0.25) return { label: t('obsStage2'), color: '#38bdf8', ratio };
+    return { label: t('obsStage1'), color: '#94a3b8', ratio };
   }
 
   function getMasteryBadgeColor(lv) {
@@ -1437,12 +2210,18 @@
     const anyVisible = leftEl.classList.contains('visible') || rightEl.classList.contains('visible');
     portWrap.classList.toggle('empty', !anyVisible);
 
-    speakerEl.textContent = interpolateText(opts.speaker || '');
-    textEl.textContent = interpolateText(opts.text || '');
+    const choices = Array.isArray(opts.choices) ? opts.choices : [];
+    const [locSpeaker, locBody, ...locChoiceLabels] = await Promise.all([
+      locTextAsync(opts.speaker || '', ''),
+      locTextAsync(opts.text || '', ''),
+      ...choices.map((ch, idx) => locTextAsync(ch.label, t('choiceFallback', { n: idx + 1 })))
+    ]);
+
+    speakerEl.textContent = interpolateRaw(locSpeaker);
+    textEl.textContent = interpolateRaw(locBody);
     choicesEl.innerHTML = '';
     hintEl.textContent = t('dialogHint');
 
-    const choices = Array.isArray(opts.choices) ? opts.choices : [];
     state.dialog.active = true;
     state.dialog.choices = choices;
     layer.classList.add('show');
@@ -1453,7 +2232,7 @@
         choices.forEach((ch, idx) => {
           const btn = document.createElement('button');
           btn.className = 'choice-btn';
-          btn.textContent = interpolateText(ch.label || `選択肢${idx + 1}`);
+          btn.textContent = interpolateRaw(locChoiceLabels[idx] || t('choiceFallback', { n: idx + 1 }));
           btn.onclick = (e) => {
             e.stopPropagation();
             state.dialog.choices = [];
@@ -1520,7 +2299,7 @@
           if (opts.length > 0) {
             const pickedIdx = await showDialogStep({
               speaker: ev.speaker !== undefined ? ev.speaker : (context.speaker || ''),
-              text: ev.text || document.getElementById('dialog-text').textContent || 'どうする？',
+              text: ev.text || document.getElementById('dialog-text').textContent || t('choicePromptDefault'),
               portrait: ev.portrait !== undefined ? ev.portrait : context.portrait,
               expression: ev.expression || context.expression || 'normal',
               portraitSide: ev.portraitSide || context.portraitSide || 'left',
@@ -1547,7 +2326,7 @@
           else if (ev.else) await runEvents(ev.else, context);
         } else if (ev.type === 'healAll') {
           healPartyAll();
-          showToast('パーティ全員のHP・MPが全回復した！');
+          showToast(t('evHealedAll'));
         } else if (ev.type === 'damageParty') {
           const amt = Number(ev.amount) || 10;
           state.player.party.forEach(m => { m.hp = Math.max(1, m.hp - amt); });
@@ -1557,25 +2336,25 @@
           const amt = Number(ev.amount) || 0;
           state.player.gold = Math.max(0, state.player.gold + amt);
           updateHud();
-          showToast(`${amt} G を手に入れた！`);
+          showToast(t('evGotGold', { amt }));
         } else if (ev.type === 'giveItem') {
           const qty = Number(ev.qty) || 1;
           addItem(ev.itemId, qty);
           const itemDef = state.game?.databases?.items?.[ev.itemId];
-          showToast(`${itemDef ? itemDef.name : ev.itemId} ×${qty} を手に入れた！`);
+          showToast(t('evGotItem', { name: itemDef ? locText(itemDef.name, ev.itemId) : ev.itemId, qty }));
         } else if (ev.type === 'takeItem') {
           removeItem(ev.itemId, Number(ev.qty) || 1);
         } else if (ev.type === 'inn') {
           const cost = Number(ev.cost) || 30;
           const idx = await showDialogStep({
-            speaker: ev.speaker || context.speaker || '宿屋',
-            text: ev.text || `一泊 ${cost} G です。お休みになりますか？`,
+            speaker: ev.speaker || context.speaker || t('evInnSpeaker'),
+            text: ev.text || t('evInnDefault', { cost }),
             portrait: context.portrait,
-            choices: [{ label: `泊まる (${cost} G)` }, { label: 'やめる' }]
+            choices: [{ label: t('evInnStay', { cost }) }, { label: t('evCancel') }]
           });
           if (idx === 0) {
-            if (state.player.gold < cost) showToast('お金が足りません');
-            else { state.player.gold -= cost; healPartyAll(); showToast('ぐっすり眠って全回復した！'); }
+            if (state.player.gold < cost) showToast(t('evNotEnoughGold'));
+            else { state.player.gold -= cost; healPartyAll(); showToast(t('evInnRested')); }
           }
         } else if (ev.type === 'shop') {
           const itemsDb = state.game?.databases?.items || {};
@@ -1583,23 +2362,23 @@
           const choices = shopList.map(id => {
             const it = itemsDb[id];
             const price = it ? (it.price || 50) : 50;
-            return { label: `${it ? it.name : id} (${price}G)`, id, price };
+            return { label: `${it ? locText(it.name, id) : id} (${price}G)`, id, price };
           });
-          choices.push({ label: 'やめる', id: null });
+          choices.push({ label: t('evCancel'), id: null });
           const idx = await showDialogStep({
-            speaker: ev.speaker || context.speaker || 'ショップ',
-            text: ev.text || 'いらっしゃい！何をお求めですか？',
+            speaker: ev.speaker || context.speaker || t('evShopSpeaker'),
+            text: ev.text || t('evShopDefault'),
             portrait: context.portrait,
             choices
           });
           const chosen = choices[idx];
           if (chosen && chosen.id) {
-            if (state.player.gold < chosen.price) showToast('お金が足りません');
+            if (state.player.gold < chosen.price) showToast(t('evNotEnoughGold'));
             else {
               state.player.gold -= chosen.price;
               addItem(chosen.id, 1);
               updateHud();
-              showToast(`${itemsDb[chosen.id]?.name || chosen.id}を購入した！`);
+              showToast(t('evShopBought', { name: locText(itemsDb[chosen.id]?.name, chosen.id) }));
             }
           }
         } else if (ev.type === 'recruit') {
@@ -1632,7 +2411,7 @@
             : getHero();
           if (targetActor && skDef && learnSkillForActor(targetActor, ev.skillId, ev.initialUses || 0)) {
             audio.playSe('se_magic');
-            showToast(`📖 ${targetActor.name}は「${skDef.name}」を覚えた！（習熟Lv.1）`);
+            showToast(t('evLearnedSkill', { actor: locText(targetActor.name), skill: locText(skDef.name) }));
           }
         } else if (ev.type === 'toast') {
           showToast(interpolateText(ev.text || ''));
@@ -1649,7 +2428,7 @@
   function recruitActor(actorTpl) {
     const id = actorTpl.id || `ally_${Date.now()}`;
     if (state.player.party.some(m => m.id === id) || state.player.roster.some(m => m.id === id)) {
-      showToast(`${actorTpl.name}はすでに仲間です`);
+      showToast(t('evAlreadyAlly', { name: locText(actorTpl.name) }));
       return;
     }
     const base = actorTpl.stats || {};
@@ -1668,10 +2447,10 @@
     };
     if (state.player.party.length < 4) {
       state.player.party.push(member);
-      showToast(`${member.name}がパーティに加わった！`);
+      showToast(t('evJoinedParty', { name: locText(member.name) }));
     } else {
       state.player.roster.push(member);
-      showToast(`${member.name}が待機メンバーに加わった！`);
+      showToast(t('evJoinedRoster', { name: locText(member.name) }));
     }
     updateHud();
   }
@@ -1681,7 +2460,7 @@
   // =========================================================================
   function enterMap(mapId, x, y, dir = 'down') {
     const mapRec = state.mapRegistry[mapId];
-    if (!mapRec) { showToast(`マップが見つかりません: ${mapId}`); return; }
+    if (!mapRec) { showToast(t('evMapNotFound', { id: mapId })); return; }
 
     state.currentMapId = mapId;
     state.mapStack = [...mapRec.ancestors, mapId];
@@ -1781,9 +2560,9 @@
     if (mapRec.parentId && Array.isArray(mapRec.exitTiles)) {
       if (mapRec.exitTiles.some(e => e.x === px && e.y === py)) {
         const ret = mapRec.returnToParent || { x: 1, y: 1, dir: 'down' };
-        const parentName = state.mapRegistry[mapRec.parentId]?.name || mapRec.parentId;
+        const parentName = locText(state.mapRegistry[mapRec.parentId]?.name, mapRec.parentId);
         enterMap(mapRec.parentId, ret.x, ret.y, ret.dir || 'down');
-        showToast(`${parentName}へ出た`);
+        showToast(t('evLeftToMap', { name: parentName }));
         return;
       }
     }
@@ -1794,7 +2573,7 @@
       if (childMap) {
         const sp = childMap.spawnFromParent || { x: 1, y: 1, dir: 'up' };
         enterMap(childMap.id, sp.x, sp.y, sp.dir || 'up');
-        showToast(`${childMap.name || childEntry.label || childMap.id}に入った`);
+        showToast(t('evEnteredMap', { name: locText(childMap.name || childEntry.label, childMap.id) }));
         return;
       }
     }
@@ -1803,9 +2582,9 @@
     if (warp) {
       if (evaluateCondition(warp.when || warp.condition)) {
         if (warp.se) audio.playSe(warp.se);
-        const destName = state.mapRegistry[warp.targetMapId]?.name || warp.targetMapId;
+        const destName = locText(state.mapRegistry[warp.targetMapId]?.name, warp.targetMapId);
         enterMap(warp.targetMapId, warp.targetX, warp.targetY, warp.targetDir || 'down');
-        showToast(`${destName}へ転送した！`);
+        showToast(t('evWarpedTo', { name: destName }));
         return;
       } else if (warp.failMessage) {
         showToast(interpolateText(warp.failMessage));
@@ -1816,7 +2595,7 @@
     if (wp && !state.player.unlockedWaypoints[wp.id]) {
       state.player.unlockedWaypoints[wp.id] = true;
       audio.playSe('se_magic');
-      showToast(wp.unlockMessage || `転送ポイント「${wp.name}」が解放された！`);
+      showToast(wp.unlockMessage ? interpolateText(wp.unlockMessage) : t('evWaypointUnlocked', { name: locText(wp.name) }));
     }
 
     const stepEvent = (mapRec.tileEvents || []).find(te =>
@@ -1886,7 +2665,7 @@
     );
     if (chest) {
       const cid = chest.id || `${mapRec.id}_chest_${chest.x}_${chest.y}`;
-      if (state.player.openedChests[cid]) { showToast('宝箱は空っぽだ'); return; }
+      if (state.player.openedChests[cid]) { showToast(t('chestEmpty')); return; }
       state.player.openedChests[cid] = true;
       audio.playSe('se_skill');
       const rew = chest.reward || {};
@@ -1895,10 +2674,10 @@
       (rew.items || []).forEach(it => {
         addItem(it.id, it.qty || 1);
         const itemDef = state.game?.databases?.items?.[it.id];
-        lines.push(`${itemDef ? itemDef.name : it.id} ×${it.qty || 1}`);
+        lines.push(`${itemDef ? locText(itemDef.name, it.id) : it.id} ×${it.qty || 1}`);
       });
       updateHud();
-      runEvents([{ type: 'dialog', speaker: '宝箱', portrait: null, text: `${lines.join(' と ') || 'なにか'} を手に入れた！` }]);
+      runEvents([{ type: 'dialog', speaker: t('chestSpeaker'), portrait: null, text: t('chestGot', { items: lines.join(t('chestJoiner')) || t('chestSomething') }) }]);
       return;
     }
 
@@ -2077,12 +2856,14 @@
         ctx.fillRect(sx + 8, sy + 8, TILE_PX - 16, TILE_PX - 16);
       }
       if (entry.label) {
+        const lbl = locText(entry.label);
         ctx.font = '700 11px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(2,6,23,0.75)';
-        ctx.fillRect(sx - 12, sy - 16, TILE_PX + 24, 15);
+        const tw = Math.max(TILE_PX + 24, Math.ceil(ctx.measureText(lbl).width) + 12);
+        ctx.fillStyle = 'rgba(2,6,23,0.78)';
+        ctx.fillRect(Math.round(sx + TILE_PX / 2 - tw / 2), sy - 16, tw, 15);
         ctx.fillStyle = '#fef08a';
-        ctx.fillText(entry.label, sx + TILE_PX / 2, sy - 5);
+        ctx.fillText(lbl, sx + TILE_PX / 2, sy - 5);
       }
     });
 
@@ -2253,7 +3034,7 @@
 
       document.getElementById('battle-log').innerHTML = '';
       document.getElementById('battle-subcmds').classList.remove('show');
-      addBattleLog(`${enemies.map(e => e.name).join('・')} があらわれた！`);
+      addBattleLog(t('battleAppear', { names: enemies.map(e => locText(e.name)).join(t('battleJoiner')) }));
       renderBattleBars();
       updateBattleCmdButtons();
       setBattleCmdsDisabled(false);
@@ -2280,7 +3061,7 @@
     const db = state.game?.databases?.statuses || {};
     const html = statuses.map(st => {
       const def = db[st.id] || { name: st.id, icon: '!', color: '#7e22ce' };
-      return `<span class="status-badge" style="background:${def.color || '#7e22ce'}">${def.icon || ''}${def.name}${st.turns}</span>`;
+      return `<span class="status-badge" style="background:${def.color || '#7e22ce'}">${def.icon || ''}${locText(def.name)}${st.turns}</span>`;
     }).join('');
     return `<span class="status-tags">${html}</span>`;
   }
@@ -2305,19 +3086,21 @@
       const st = unit.statuses[i];
       const def = db[st.id];
       if (!def) { unit.statuses.splice(i, 1); continue; }
+      const stName = locText(def.name, st.id);
+      const uName = locText(unit.name);
       if (def.turnDamagePercent && unit.hp > 0) {
         const dmg = Math.max(1, Math.floor((unit.maxHp || 50) * def.turnDamagePercent));
         unit.hp = Math.max(0, unit.hp - dmg);
-        addBattleLog(`${unit.name}は${def.name}のダメージを ${dmg} 受けた！`);
+        addBattleLog(t('battleStatusDmg', { unit: uName, status: stName, dmg }));
         state.battle.renderer?.playStatusEffect(targetType, idx, def, `${def.icon || ''}-${dmg}`);
       }
       if (def.skipTurnChance && Math.random() < def.skipTurnChance) {
         skipTurn = true;
-        addBattleLog(`${unit.name}は${def.name}で動けない！`);
-        state.battle.renderer?.playStatusEffect(targetType, idx, def, `${def.icon || ''}${def.name}`);
+        addBattleLog(t('battleStatusSkip', { unit: uName, status: stName }));
+        state.battle.renderer?.playStatusEffect(targetType, idx, def, `${def.icon || ''}${stName}`);
       }
       st.turns--;
-      if (st.turns <= 0) { unit.statuses.splice(i, 1); addBattleLog(`${unit.name}の${def.name}が治った！`); }
+      if (st.turns <= 0) { unit.statuses.splice(i, 1); addBattleLog(t('battleStatusCured', { unit: uName, status: stName })); }
     }
     return { skipTurn };
   }
@@ -2338,7 +3121,7 @@
     state.battle.enemies.forEach((en, idx) => {
       const pill = document.createElement('div');
       pill.className = `enemy-pill ${idx === state.battle.targetIdx ? 'selected' : ''} ${en.hp <= 0 ? 'dead' : ''}`;
-      pill.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;"><span><strong>${en.name}</strong>${formatStatusBadges(en.statuses)}</span><span>${Math.max(0, en.hp)}/${en.maxHp}</span></div>`;
+      pill.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;"><span><strong>${locText(en.name)}</strong>${formatStatusBadges(en.statuses)}</span><span>${Math.max(0, en.hp)}/${en.maxHp}</span></div>`;
       pill.onclick = () => {
         if (en.hp <= 0) return;
         state.battle.targetIdx = idx;
@@ -2355,7 +3138,7 @@
       const isCur = idx === state.battle.actorIdx && !state.battle.busy && m.hp > 0;
       const div = document.createElement('div');
       div.className = `party-pill ${isCur ? 'active-actor' : ''} ${m.hp <= 0 ? 'dead' : ''}`;
-      div.innerHTML = `<strong>${isCur ? '▶ ' : ''}${m.name}</strong>${formatStatusBadges(m.statuses)} HP ${Math.max(0, m.hp)}/${st.maxHp} <span style="color:#38bdf8;">MP ${m.mp}/${st.maxMp}</span>`;
+      div.innerHTML = `<strong>${isCur ? '▶ ' : ''}${locText(m.name)}</strong>${formatStatusBadges(m.statuses)} HP ${Math.max(0, m.hp)}/${st.maxHp} <span style="color:#38bdf8;">MP ${m.mp}/${st.maxMp}</span>`;
       pBar.appendChild(div);
     });
   }
@@ -2363,7 +3146,7 @@
   function updateBattleCmdButtons() {
     const actor = state.player.party[state.battle.actorIdx] || state.player.party[0];
     if (!actor) return;
-    document.getElementById('battle-title').textContent = `▶ ${actor.name} のコマンド`;
+    document.getElementById('battle-title').textContent = t('battleCmdTitle', { name: locText(actor.name) });
     document.getElementById('cmd-run').style.display = state.battle.canEscape ? '' : 'none';
   }
 
@@ -2399,19 +3182,23 @@
     const aStats = computeActorStats(actor);
     let waitMs = 420;
 
+    const actorName = locText(actor.name);
+    const targetName = locText(target.name);
+
     if (action === 'attack') {
       state.battle.busy = true; setBattleCmdsDisabled(true);
       audio.playSe('se_attack');
       const tDef = Number(target.def) || 0;
       const dmg = Math.max(3, (Number(aStats.atk) || 10) - Math.floor(tDef * 0.5) + Math.floor(Math.random() * 5));
       target.hp = Math.max(0, target.hp - dmg);
-      addBattleLog(`${actor.name}の攻撃！ ${target.name}に ${dmg} のダメージ！`);
+      addBattleLog(t('battleAttack', { actor: actorName, target: targetName, dmg }));
       state.battle.renderer?.playAttack(state.battle.targetIdx, dmg);
     } else if (action === 'skill') {
       const sk = state.game?.databases?.skills?.[paramId];
       if (!sk) return;
+      const skName = locText(sk.name, paramId);
       const mpCost = Number(sk.mpCost) || 0;
-      if (actor.mp < mpCost) { addBattleLog(`${actor.name}はMPが足りない！`); return; }
+      if (actor.mp < mpCost) { addBattleLog(t('battleNotEnoughMp', { actor: actorName })); return; }
       state.battle.busy = true; setBattleCmdsDisabled(true);
       actor.mp -= mpCost;
       if (sk.se) audio.playSe(sk.se);
@@ -2433,7 +3220,7 @@
             }
           }
         });
-        addBattleLog(`${actor.name}は${sk.name}[Lv.${masteryBefore.lv}]を唱えた！ 味方全体のHPが ${healAmt} 回復！`);
+        addBattleLog(t('battleHealCast', { actor: actorName, skill: skName, lv: masteryBefore.lv, amt: healAmt }));
         waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, value: healAmt, isHeal: true, isAoe: false, magicLv: masteryBefore.magicLv }) || 700;
       } else {
         const tDef = Number(target.def) || 0;
@@ -2445,11 +3232,11 @@
           if (sk.applyStatus && Math.random() < (sk.applyStatus.chance ?? 1)) {
             if (applyStatusToUnit(en, sk.applyStatus.id, sk.applyStatus.duration)) {
               const sDef = state.game?.databases?.statuses?.[sk.applyStatus.id];
-              addBattleLog(`${en.name}は${sDef ? sDef.name : sk.applyStatus.id}になった！`);
+              addBattleLog(t('battleStatusApplied', { target: locText(en.name), status: sDef ? locText(sDef.name, sk.applyStatus.id) : sk.applyStatus.id }));
             }
           }
         });
-        addBattleLog(`${actor.name}の${sk.name}[Lv.${masteryBefore.lv}]！ ${isAoe ? '魔物全体' : target.name}に ${dmg} のダメージ！`);
+        addBattleLog(t('battleSkillHit', { actor: actorName, skill: skName, lv: masteryBefore.lv, target: isAoe ? t('battleEnemiesAll') : targetName, dmg }));
         waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, targetIdx: state.battle.targetIdx, value: dmg, isHeal: false, isAoe, magicLv: masteryBefore.magicLv }) || 700;
       }
 
@@ -2458,26 +3245,27 @@
       const growth = recordSkillUse(actor, paramId);
       if (growth.leveledUp) {
         const teachUnlockNote = (growth.after.lv === minCasterLv && sk.learnableByWatch !== false)
-          ? '（仲間が見取り習得できるようになった！）'
+          ? t('battleTeachUnlocked')
           : '';
-        addBattleLog(`✨ ${actor.name}の「${sk.name}」が習熟 Lv.${growth.after.lv}（威力${growth.after.percent}%）に成長した！${teachUnlockNote}`);
+        addBattleLog(t('battleMasteryUp', { actor: actorName, skill: skName, lv: growth.after.lv, pct: growth.after.percent, note: teachUnlockNote }));
       }
 
       // 仲間からの見取り習得（術者が習熟Lv.5以上で発動した技を、他メンバーが個別のランダム回数30〜50回見ると習得）
       const obsEvents = processAllyObservation(actor, paramId, sk, masteryBefore.lv);
       obsEvents.forEach(oev => {
+        const mName = locText(oev.member.name);
         if (oev.type === 'learned') {
           audio.playSe('se_skill');
-          addBattleLog(`💡 ${oev.member.name}は${actor.name}の動きを見て「${sk.name}」を見取り習得した！（習熟Lv.1）`);
-          showToast(`💡 ${oev.member.name}は「${sk.name}」を覚えた！`);
+          addBattleLog(t('battleObserveLearned', { member: mName, caster: actorName, skill: skName }));
+          showToast(t('battleObserveLearnedToast', { member: mName, skill: skName }));
         } else if (oev.type === 'started') {
-          addBattleLog(`👀 ${oev.member.name}は「${sk.name}」のコツを観察し始めた…`);
+          addBattleLog(t('battleObserveStarted', { member: mName, skill: skName }));
         }
       });
     } else if (action === 'defend') {
       state.battle.busy = true; setBattleCmdsDisabled(true);
       state.battle.defendingIds[actor.id] = true;
-      addBattleLog(`${actor.name}は防御している！`);
+      addBattleLog(t('battleDefend', { actor: actorName }));
     } else if (action === 'item') {
       const it = state.game?.databases?.items?.[paramId];
       if (!it || !removeItem(paramId, 1)) return;
@@ -2485,21 +3273,21 @@
       audio.playSe('se_magic');
       if (it.healHp) {
         actor.hp = Math.min(aStats.maxHp, actor.hp + it.healHp);
-        addBattleLog(`${actor.name}は${it.name}を使った！ HPが ${it.healHp} 回復！`);
+        addBattleLog(t('battleItemHeal', { actor: actorName, item: locText(it.name, paramId), amt: it.healHp }));
         state.battle.renderer?.playSkillEffect({ skill: { effectGif: 'fx_heal' }, value: it.healHp, isHeal: true });
       }
       if (Array.isArray(it.cureStatuses) && actor.statuses) {
         actor.statuses = actor.statuses.filter(s => !it.cureStatuses.includes(s.id));
-        addBattleLog(`${actor.name}の状態異常が回復した！`);
+        addBattleLog(t('battleItemCure', { actor: actorName }));
       }
     } else if (action === 'scout') {
-      if (!target.scoutable) { addBattleLog(`${target.name}はスカウトできない！`); return; }
+      if (!target.scoutable) { addBattleLog(t('battleCannotScout', { target: targetName })); return; }
       state.battle.busy = true; setBattleCmdsDisabled(true);
       const rate = clamp(0.28 + (1 - target.hp / Math.max(1, target.maxHp)) * 0.58, 0.25, 0.85);
       const ok = Math.random() < rate;
       state.battle.renderer?.playScoutResult(state.battle.targetIdx, ok);
       if (ok) {
-        addBattleLog(`${target.name}のスカウトに成功！仲間になった！`);
+        addBattleLog(t('battleScoutOk', { target: targetName }));
         recruitActor({
           id: `fam_${target.id}_${Date.now()}`,
           name: target.name,
@@ -2508,12 +3296,12 @@
           skills: target.skills || []
         });
         target.hp = 0;
-      } else addBattleLog(`${target.name}は警戒している…`);
+      } else addBattleLog(t('battleScoutFail', { target: targetName }));
     } else if (action === 'run') {
-      if (!state.battle.canEscape) { addBattleLog('この戦いからは逃げられない！'); return; }
-      if (Math.random() < 0.75) { addBattleLog('うまく逃げ切った！'); setTimeout(() => endBattle('escape'), 420); return; }
+      if (!state.battle.canEscape) { addBattleLog(t('battleCannotRun')); return; }
+      if (Math.random() < 0.75) { addBattleLog(t('battleRunOk')); setTimeout(() => endBattle('escape'), 420); return; }
       state.battle.busy = true; setBattleCmdsDisabled(true);
-      addBattleLog('逃げられなかった！');
+      addBattleLog(t('battleRunFail'));
     }
 
     renderBattleBars(); updateHud();
@@ -2545,18 +3333,21 @@
         usedSkill = skillsDb[en.skills[Math.floor(Math.random() * en.skills.length)]];
       }
 
+      const enName = locText(en.name);
+      const tName = locText(target.name);
       if (usedSkill) {
         audio.playSe(usedSkill.se || 'se_skill');
         let dmg = Math.max(2, Math.floor((usedSkill.power || 10) + en.atk * 0.4 - tStats.def * 0.4));
         if (state.battle.defendingIds[target.id]) dmg = Math.max(1, Math.floor(dmg * 0.45));
         target.hp = Math.max(0, target.hp - dmg);
         state.battle.renderer?.playEnemyAttack(idx, dmg, isHero);
-        addBattleLog(`${en.name}の${usedSkill.name}！ ${target.name}は ${dmg} のダメージ！`);
+        addBattleLog(t('battleEnemySkill', { enemy: enName, skill: locText(usedSkill.name), target: tName, dmg }));
         if (usedSkill.applyStatus && Math.random() < (usedSkill.applyStatus.chance ?? 1)) {
           if (applyStatusToUnit(target, usedSkill.applyStatus.id, usedSkill.applyStatus.duration)) {
             const sDef = statusesDb[usedSkill.applyStatus.id];
-            addBattleLog(`${target.name}は${sDef ? sDef.name : usedSkill.applyStatus.id}になった！`);
-            state.battle.renderer?.playStatusEffect('party', 0, sDef, `${sDef?.icon || ''}${sDef?.name || ''}`);
+            const sName = sDef ? locText(sDef.name, usedSkill.applyStatus.id) : usedSkill.applyStatus.id;
+            addBattleLog(t('battleStatusApplied', { target: tName, status: sName }));
+            state.battle.renderer?.playStatusEffect('party', 0, sDef, `${sDef?.icon || ''}${sName}`);
           }
         }
       } else {
@@ -2565,7 +3356,7 @@
         if (state.battle.defendingIds[target.id]) dmg = Math.max(1, Math.floor(dmg * 0.45));
         target.hp = Math.max(0, target.hp - dmg);
         state.battle.renderer?.playEnemyAttack(idx, dmg, isHero);
-        addBattleLog(`${en.name}の攻撃！ ${target.name}に ${dmg} のダメージ！`);
+        addBattleLog(t('battleEnemyAttack', { enemy: enName, target: tName, dmg }));
       }
     });
 
@@ -2576,7 +3367,7 @@
     }
 
     if (state.player.party.every(m => m.hp <= 0)) {
-      addBattleLog('パーティは全滅してしまった…');
+      addBattleLog(t('battleDefeat'));
       setTimeout(() => {
         healPartyAll();
         const startId = state.game?.player?.startMapId || Object.keys(state.mapRegistry)[0];
@@ -2613,7 +3404,7 @@
     state.player.gold += totalGold;
     state.player.sp += totalSp;
     state.battle.renderer?.playVictory();
-    addBattleLog(`勝利した！ ${totalGold} G と SP+${totalSp} を獲得！`);
+    addBattleLog(t('battleVictory', { gold: totalGold, sp: totalSp }));
     updateHud();
     setTimeout(() => endBattle('win'), 850);
   }
@@ -2645,7 +3436,7 @@
     const mapRec = getCurrentMap();
     const hero = getHero();
     if (mapRec) {
-      document.getElementById('hud-loc').textContent = mapRec.name || mapRec.id;
+      document.getElementById('hud-loc').textContent = locText(mapRec.name, mapRec.id);
       document.getElementById('hud-pos').textContent = `(${state.player.x}, ${state.player.y})`;
     }
     if (hero) {
@@ -2660,16 +3451,16 @@
 
     const objEl = document.getElementById('txt-objective');
     if (state.player.flags.quest_slime_done) {
-      objEl.textContent = state.player.flags.boss_defeated ? '★ サンプル依頼コンプリート！' : '目標: 草原北(7,2)のはぐれ騎士へ';
+      objEl.textContent = state.player.flags.boss_defeated ? t('hudDefaultComplete') : t('hudDefaultBossHint');
     } else if (state.player.flags.quest_slime_accepted) {
-      objEl.textContent = `依頼: スライム討伐 (${state.player.vars.slime_kills || 0}/2)`;
+      objEl.textContent = t('hudDefaultSlimeQuest', { n: state.player.vars.slime_kills || 0 });
     } else {
-      objEl.textContent = state.game?.meta?.title || '';
+      objEl.textContent = locText(state.game?.meta?.title, '');
     }
 
     const companions = state.player.party.slice(1);
     document.getElementById('txt-party-mini').textContent = companions.length
-      ? `同行: ${companions.map(m => m.name).join('・')}`
+      ? t('hudCompanions', { names: companions.map(m => locText(m.name)).join(t('battleJoiner')) })
       : '';
   }
 
@@ -2704,7 +3495,7 @@
 
     const hero = getHero();
     if (!hero) {
-      wrap.textContent = 'キャラクターデータがありません';
+      wrap.textContent = t('profileNoData');
       return;
     }
     const st = computeActorStats(hero);
@@ -2714,20 +3505,20 @@
     const spr = getPaperDollFrontFrame(hero.appearance, hero.equipment);
     if (spr) {
       const g = cv.getContext('2d');
-      g.imageSmoothingEnabled = false;
-      g.imageSmoothingEnabled = true; g.drawImage(spr, 0, 0, spr.width, spr.height, 0, 0, 64, 64);
+      g.imageSmoothingEnabled = true;
+      g.drawImage(spr, 0, 0, spr.width, spr.height, 0, 0, 64, 64);
     }
     wrap.appendChild(cv);
 
     const itemsDb = state.game?.databases?.items || {};
-    const eqNames = Object.values(hero.equipment || {}).filter(Boolean).map(id => itemsDb[id]?.name || id);
+    const eqNames = Object.values(hero.equipment || {}).filter(Boolean).map(id => locText(itemsDb[id]?.name, id));
     const info = document.createElement('div');
     info.style.cssText = 'flex:1;line-height:1.55;';
     info.innerHTML = `
-      <div><strong style="color:#fbbf24;font-size:14px;">${hero.name}</strong> （パーティ ${state.player.party.length}名 / 待機 ${state.player.roster.length}名）</div>
-      <div>HP ${hero.hp}/${st.maxHp} ・ MP ${hero.mp}/${st.maxMp} ・ 攻${st.atk} ・ 防${st.def} ・ 魔${st.matk}</div>
-      <div>所持金: <strong style="color:#fde047;">${state.player.gold} G</strong> ・ SP:${state.player.sp} ・ 所持品:${state.player.inventory.length}種</div>
-      <div style="color:#94a3b8;">装備中: ${eqNames.length ? eqNames.join(' / ') : 'なし'}</div>
+      <div><strong style="color:#fbbf24;font-size:14px;">${locText(hero.name)}</strong> ${t('profileCounts', { p: state.player.party.length, r: state.player.roster.length })}</div>
+      <div>${t('profileStatsLine', { hp: hero.hp, maxHp: st.maxHp, mp: hero.mp, maxMp: st.maxMp, atk: st.atk, def: st.def, matk: st.matk })}</div>
+      <div>${t('profileMoneyLine', { gold: state.player.gold, sp: state.player.sp, inv: state.player.inventory.length })}</div>
+      <div style="color:#94a3b8;">${t('profileEquipLine', { list: eqNames.length ? eqNames.join(' / ') : t('noneLabel') })}</div>
     `;
     wrap.appendChild(info);
   }
@@ -2773,7 +3564,7 @@
       btn.style.cssText = isActive
         ? 'padding:5px 10px;font-size:12px;background:#1e293b;box-shadow:0 0 8px rgba(251,191,36,0.28);'
         : 'padding:5px 10px;font-size:12px;opacity:0.85;';
-      btn.textContent = isRoster ? `${member.name} [待機]` : member.name;
+      btn.textContent = isRoster ? `${locText(member.name)} ${t('tagStandby')}` : locText(member.name);
       btn.onclick = () => {
         state.ui.selectedActorId = member.id;
         onSelect(member);
@@ -2796,8 +3587,7 @@
     const wrap = document.getElementById('status-content');
     wrap.innerHTML = '';
 
-    // パーティ＆待機メンバー切替タブ
-    const tabs = buildMemberTabs(() => renderStatusModal(), true, 'キャラ切替:');
+    const tabs = buildMemberTabs(() => renderStatusModal(), true, t('memberSwitchLabel'));
     if (tabs) wrap.appendChild(tabs);
 
     const prevWrap = document.createElement('div');
@@ -2816,25 +3606,24 @@
     const isLeader = state.player.party[0]?.id === actor.id;
     const isRoster = state.player.roster.some(m => m.id === actor.id);
     const roleTag = isLeader
-      ? ' <span style="color:#fbbf24;font-size:11px;">[リーダー]</span>'
-      : (isRoster ? ' <span style="color:#94a3b8;font-size:11px;">[待機]</span>' : ' <span style="color:#38bdf8;font-size:11px;">[同行]</span>');
+      ? ` <span style="color:#fbbf24;font-size:11px;">${t('tagLeader')}</span>`
+      : (isRoster ? ` <span style="color:#94a3b8;font-size:11px;">${t('tagStandby')}</span>` : ` <span style="color:#38bdf8;font-size:11px;">${t('tagAlly')}</span>`);
 
     const statsGrid = document.createElement('div');
     statsGrid.className = 'equip-stats-grid';
     statsGrid.innerHTML = `
-      <div><strong>${actor.name}</strong>${roleTag}</div>
+      <div><strong>${locText(actor.name)}</strong>${roleTag}</div>
       <div>HP: ${actor.hp}/${st.maxHp}</div>
       <div>MP: ${actor.mp}/${st.maxMp}</div>
-      <div>攻撃力: <strong>${st.atk}</strong></div>
-      <div>防御力: <strong>${st.def}</strong></div>
-      <div>魔力: <strong>${st.matk}</strong></div>
-      <div>素早さ: <strong>${st.spd}</strong></div>
-      <div>共有SP: <strong style="color:#fbbf24;">${state.player.sp}</strong></div>
+      <div>${t('statAtk')}: <strong>${st.atk}</strong></div>
+      <div>${t('statDef')}: <strong>${st.def}</strong></div>
+      <div>${t('statMatk')}: <strong>${st.matk}</strong></div>
+      <div>${t('statSpd')}: <strong>${st.spd}</strong></div>
+      <div>${t('statSharedSp')}: <strong style="color:#fbbf24;">${state.player.sp}</strong></div>
     `;
     prevWrap.appendChild(statsGrid);
     wrap.appendChild(prevWrap);
 
-    // サブタブ（装備・強化 / スキル・習熟 / 見取り中）
     const skillCount = actor.skills.filter(id => skillsDb[id]).length;
     const obsEntries = Object.entries(actor.skillObserve || {}).filter(([id, o]) => !actor.skills.includes(id) && skillsDb[id] && (o?.count || 0) > 0);
     const curTab = state.ui.statusTab || 'equip';
@@ -2842,9 +3631,9 @@
     const subTabBar = document.createElement('div');
     subTabBar.className = 'status-subtabs';
     [
-      { id: 'equip',   label: '⚔ 装備・強化' },
-      { id: 'skills',  label: `✨ スキル (${skillCount})` },
-      { id: 'observe', label: `👀 見取り中 (${obsEntries.length})` }
+      { id: 'equip',   label: t('tabEquip') },
+      { id: 'skills',  label: t('tabSkills', { n: skillCount }) },
+      { id: 'observe', label: t('tabObserve', { n: obsEntries.length }) }
     ].forEach(tb => {
       const b = document.createElement('button');
       b.className = `status-subtab ${curTab === tb.id ? 'active' : ''}`;
@@ -2855,7 +3644,14 @@
     wrap.appendChild(subTabBar);
 
     if (curTab === 'equip') {
-      const slotLabels = { weapon: '武器', armor: '鎧・服', head: '兜・頭', shield: '盾', legs: '脚', back: 'マント' };
+      const slotLabels = {
+        weapon: t('slotWeapon'),
+        armor: t('slotArmor'),
+        head: t('slotHead'),
+        shield: t('slotShield'),
+        legs: t('slotLegs'),
+        back: t('slotBack')
+      };
       const alwaysShowSlots = new Set(['weapon', 'armor', 'head', 'shield']);
       Object.entries(slotLabels).forEach(([slot, label]) => {
         const curId = actor.equipment?.[slot] || '';
@@ -2868,11 +3664,11 @@
 
         const sel = document.createElement('select');
         sel.className = 'equip-select';
-        sel.innerHTML = `<option value="">（なし）</option>`;
+        sel.innerHTML = `<option value="">${t('noneParen')}</option>`;
         if (curId && itemsDb[curId]) {
           const opt = document.createElement('option');
           opt.value = curId;
-          opt.textContent = `${itemsDb[curId].name} [装備中]`;
+          opt.textContent = `${locText(itemsDb[curId].name, curId)} ${t('tagEquipped')}`;
           opt.selected = true;
           sel.appendChild(opt);
         }
@@ -2880,7 +3676,7 @@
           if (inv.id === curId) return;
           const opt = document.createElement('option');
           opt.value = inv.id;
-          opt.textContent = `${itemsDb[inv.id].name} (×${inv.qty})`;
+          opt.textContent = `${locText(itemsDb[inv.id].name, inv.id)} (×${inv.qty})`;
           sel.appendChild(opt);
         });
         sel.onchange = () => {
@@ -2899,7 +3695,7 @@
         b.className = 'action-btn primary';
         b.textContent = label;
         b.onclick = () => {
-          if (state.player.sp < 5) { showToast('SPが足りません'); return; }
+          if (state.player.sp < 5) { showToast(t('notEnoughSp')); return; }
           state.player.sp -= 5;
           applyFn();
           updateHud();
@@ -2907,18 +3703,18 @@
         };
         spRow.appendChild(b);
       };
-      addSpBtn('SP5: 最大HP +15', () => {
+      addSpBtn(t('spBtnHp'), () => {
         actor.stats.maxHp = (actor.stats.maxHp || actor.maxHp || 100) + 15;
         actor.maxHp = (actor.maxHp || 100) + 15;
         actor.hp = (actor.hp || 0) + 15;
       });
-      addSpBtn('SP5: 攻撃力 +3', () => {
+      addSpBtn(t('spBtnAtk'), () => {
         actor.stats.atk = (actor.stats.atk || 10) + 3;
       });
-      addSpBtn('SP5: 防御力 +2', () => {
+      addSpBtn(t('spBtnDef'), () => {
         actor.stats.def = (actor.stats.def || 5) + 2;
       });
-      addSpBtn('SP5: 魔力 +3', () => {
+      addSpBtn(t('spBtnMatk'), () => {
         actor.stats.matk = (actor.stats.matk || 10) + 3;
       });
       wrap.appendChild(spRow);
@@ -2927,7 +3723,7 @@
       if (validIds.length === 0) {
         const empty = document.createElement('div');
         empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:12px;background:#070d1c;border:1px solid #334155;border-radius:7px;line-height:1.6;';
-        empty.textContent = 'まだ魔法・スキルを覚えていません。どうぐ画面で「魔導書・指南書」を読むか、戦闘中に仲間の技を見続けると習得できます。';
+        empty.textContent = t('noSkillsDesc');
         wrap.appendChild(empty);
         return;
       }
@@ -2937,10 +3733,10 @@
       const catWrap = document.createElement('div');
       catWrap.className = 'subcmd-tabs';
       const catDefs = [
-        { id: 'all',    label: `すべて(${validIds.length})` },
-        { id: 'attack', label: '攻撃魔法' },
-        { id: 'heal',   label: '回復' },
-        { id: 'skill',  label: '特技' }
+        { id: 'all',    label: `${t('catAll')}(${validIds.length})` },
+        { id: 'attack', label: t('catAttackMagic') },
+        { id: 'heal',   label: t('catHeal') },
+        { id: 'skill',  label: t('catSkill') }
       ];
       let curCat = state.ui.statusSkillCat || 'all';
       if (curCat !== 'all' && !validIds.some(id => classifySkillCategory(skillsDb[id]) === curCat)) {
@@ -2960,7 +3756,7 @@
 
       const sortBtn = document.createElement('button');
       sortBtn.className = 'subcmd-sort';
-      sortBtn.textContent = state.ui.statusSkillSort === 'mastery' ? '順: 習熟Lv↓' : '順: 習得順';
+      sortBtn.textContent = state.ui.statusSkillSort === 'mastery' ? t('sortMastery') : t('sortOrder');
       sortBtn.onclick = () => {
         state.ui.statusSkillSort = state.ui.statusSkillSort === 'mastery' ? 'order' : 'mastery';
         renderStatusModal();
@@ -2982,14 +3778,14 @@
         const card = document.createElement('div');
         card.className = 'mastery-card';
         const nextTxt = info.isMax
-          ? '★MAX（極意）'
-          : `使用 ${info.uses}/${info.nextUses}回（次Lvまであと${info.remaining}回）`;
+          ? t('masteryMax')
+          : t('masteryProgress', { uses: info.uses, next: info.nextUses, rem: info.remaining });
         card.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span><strong>${sk.name}</strong> <span class="skill-tag">${getSkillTargetShort(sk)}</span> <span style="color:#38bdf8;font-size:11px;">MP${sk.mpCost || 0}</span></span>
-            <span style="color:${col};font-weight:700;font-size:11.5px;">Lv.${info.lv}${info.isMax ? '★' : ''}（威力 ${info.percent}%）</span>
+            <span><strong>${locText(sk.name, skId)}</strong> <span class="skill-tag">${getSkillTargetShort(sk)}</span> <span style="color:#38bdf8;font-size:11px;">MP${sk.mpCost || 0}</span></span>
+            <span style="color:${col};font-weight:700;font-size:11.5px;">${t('masteryPower', { lv: info.lv, star: info.isMax ? '★' : '', pct: info.percent })}</span>
           </div>
-          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${info.title} ・ ${nextTxt}</div>
+          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${info.title} · ${nextTxt}</div>
           <div class="mastery-bar-track"><div class="mastery-bar-fill" style="width:${Math.round(info.progress * 100)}%;background:${col};"></div></div>
         `;
         box.appendChild(card);
@@ -3000,13 +3796,13 @@
       note.style.cssText = 'font-size:11px;color:#94a3b8;margin-bottom:8px;padding:6px 8px;background:rgba(15,23,42,0.7);border-radius:6px;line-height:1.5;';
       const { min: obsMin, max: obsMax } = getObserveRange(null);
       const reqLv = getObserveMinCasterLv(null);
-      note.textContent = `戦闘中に習熟Lv.${reqLv}以上の仲間が使う魔法・スキルを見続けると、各キャラごとにランダムな回数（${obsMin}〜${obsMax}回）で見取り習得できます。`;
+      note.textContent = t('observeNote', { lv: reqLv, min: obsMin, max: obsMax });
       wrap.appendChild(note);
 
       if (obsEntries.length === 0) {
         const empty = document.createElement('div');
         empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:10px;background:#070d1c;border:1px solid #334155;border-radius:7px;';
-        empty.textContent = '現在、見取り中の魔法・スキルはありません。仲間と戦闘して技を見せてもらいましょう！';
+        empty.textContent = t('observeEmpty');
         wrap.appendChild(empty);
       } else {
         const box = document.createElement('div');
@@ -3020,10 +3816,10 @@
             card.className = 'mastery-card';
             card.innerHTML = `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <span><strong>${sk.name}</strong> <span class="skill-tag">${getSkillTargetShort(sk)}</span></span>
+                <span><strong>${locText(sk.name, skId)}</strong> <span class="skill-tag">${getSkillTargetShort(sk)}</span></span>
                 <span style="color:${stg.color};font-weight:700;font-size:11px;">${stg.label}</span>
               </div>
-              <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">観察回数: ${obs.count}回（必要回数はキャラ毎にランダム）</div>
+              <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${t('observeCountLine', { count: obs.count })}</div>
               <div class="mastery-bar-track"><div class="mastery-bar-fill" style="width:${Math.round(stg.ratio * 100)}%;background:${stg.color};"></div></div>
             `;
             box.appendChild(card);
@@ -3041,21 +3837,21 @@
 
     const target = getSelectedMember(false) || getHero();
     if (target) ensureActorSkillMeta(target);
-    const tabs = buildMemberTabs(() => renderItemsModal(), false, '対象キャラ:');
+    const tabs = buildMemberTabs(() => renderItemsModal(), false, t('targetMemberLabel'));
     if (tabs) wrap.appendChild(tabs);
 
     if (target) {
       const tst = computeActorStats(target);
       const info = document.createElement('div');
       info.style.cssText = 'font-size:11.5px;color:#cbd5e1;margin-bottom:8px;padding:4px 8px;background:rgba(15,23,42,0.7);border-radius:5px;';
-      info.innerHTML = `選択中: <strong style="color:#fbbf24;">${target.name}</strong> (HP ${target.hp}/${tst.maxHp} / MP ${target.mp}/${tst.maxMp} / 攻${tst.atk} / 防${tst.def})`;
+      info.innerHTML = t('itemsSelected', { name: locText(target.name), hp: target.hp, maxHp: tst.maxHp, mp: target.mp, maxMp: tst.maxMp, atk: tst.atk, def: tst.def });
       wrap.appendChild(info);
     }
 
     if (state.player.inventory.length === 0) {
       const empty = document.createElement('div');
       empty.style.cssText = 'font-size:12px;color:#94a3b8;';
-      empty.textContent = 'どうぐを持っていません';
+      empty.textContent = t('itemsEmpty');
       wrap.appendChild(empty);
       return;
     }
@@ -3081,10 +3877,10 @@
     const catTabs = document.createElement('div');
     catTabs.className = 'subcmd-tabs';
     [
-      { id: 'all',        label: 'すべて' },
-      { id: 'consumable', label: '回復・消耗' },
-      { id: 'book',       label: '📖 魔導書・本' },
-      { id: 'equip',      label: '⚔ 装備' }
+      { id: 'all',        label: t('catAll') },
+      { id: 'consumable', label: t('itemCatConsumable') },
+      { id: 'book',       label: t('itemCatBook') },
+      { id: 'equip',      label: t('itemCatEquip') }
     ].forEach(cd => {
       const cnt = state.player.inventory.filter(inv => {
         const d = itemsDb[inv.id];
@@ -3110,7 +3906,7 @@
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:8px;';
-      empty.textContent = 'このカテゴリにアイテムはありません';
+      empty.textContent = t('itemsCatEmpty');
       listBox.appendChild(empty);
       wrap.appendChild(listBox);
       return;
@@ -3122,13 +3918,15 @@
       const row = document.createElement('div');
       row.className = 'list-item';
 
+      const itemName = locText(def.name, inv.id);
       const bookFlag = isBookItem(def);
       const taughtSk = bookFlag && def.teachesSkill ? skillsDb[def.teachesSkill] : null;
+      const taughtName = taughtSk ? locText(taughtSk.name, def.teachesSkill) : '';
       const subText = bookFlag && taughtSk
-        ? `<div style="font-size:10.5px;color:#7dd3fc;">習得: ${taughtSk.name} (MP${taughtSk.mpCost || 0})${def.consumeOnRead === false ? '' : ' ・ 1回限り'}</div>`
+        ? `<div style="font-size:10.5px;color:#7dd3fc;">${t('bookSubText', { skill: taughtName, mp: taughtSk.mpCost || 0, once: def.consumeOnRead === false ? '' : t('bookOneTime') })}</div>`
         : `<span style="color:#94a3b8;font-size:11px;"> (${def.type})</span>`;
 
-      row.innerHTML = `<div style="min-width:0;"><strong>${def.name}</strong> ×${inv.qty}${subText}</div>`;
+      row.innerHTML = `<div style="min-width:0;"><strong>${itemName}</strong> ×${inv.qty}${subText}</div>`;
       const acts = document.createElement('div');
       acts.className = 'list-item-actions';
 
@@ -3137,25 +3935,25 @@
         const readBtn = document.createElement('button');
         readBtn.className = alreadyKnown ? 'close-btn' : 'action-btn primary';
         readBtn.style.padding = '4px 10px';
-        readBtn.textContent = alreadyKnown ? '習得済' : '📖 よむ';
+        readBtn.textContent = alreadyKnown ? t('btnLearned') : t('btnRead');
         readBtn.disabled = alreadyKnown || !taughtSk;
         readBtn.onclick = () => {
           if (!target || !taughtSk) return;
           if (target.skills.includes(def.teachesSkill)) {
-            showToast(`${target.name}はすでに「${taughtSk.name}」を覚えている`);
+            showToast(t('alreadyKnowsSkill', { actor: locText(target.name), skill: taughtName }));
             return;
           }
           if (def.consumeOnRead !== false && !removeItem(inv.id, 1)) return;
           learnSkillForActor(target, def.teachesSkill, 0);
           audio.playSe('se_magic');
-          showToast(`📖 ${target.name}は「${taughtSk.name}」を覚えた！（習熟Lv.1）`);
+          showToast(t('evLearnedSkill', { actor: locText(target.name), skill: taughtName }));
           updateHud();
           renderItemsModal();
         };
         acts.appendChild(readBtn);
       } else if (def.type === 'consumable') {
         const useBtn = document.createElement('button');
-        useBtn.className = 'choice-btn'; useBtn.style.padding = '4px 10px'; useBtn.textContent = 'つかう';
+        useBtn.className = 'choice-btn'; useBtn.style.padding = '4px 10px'; useBtn.textContent = t('btnUse');
         useBtn.onclick = () => {
           if (!target || !removeItem(inv.id, 1)) return;
           const st = computeActorStats(target);
@@ -3164,17 +3962,17 @@
             target.statuses = target.statuses.filter(s => !def.cureStatuses.includes(s.id));
           }
           audio.playSe('se_magic');
-          showToast(`${target.name}に${def.name}を使った！`);
+          showToast(t('usedItemToast', { actor: locText(target.name), item: itemName }));
           updateHud(); renderItemsModal();
         };
         acts.appendChild(useBtn);
       } else if (equipTypes.has(def.type)) {
         const eqBtn = document.createElement('button');
-        eqBtn.className = 'action-btn primary'; eqBtn.style.padding = '4px 10px'; eqBtn.textContent = '装備';
+        eqBtn.className = 'action-btn primary'; eqBtn.style.padding = '4px 10px'; eqBtn.textContent = t('btnEquip');
         eqBtn.onclick = () => {
           if (!target) return;
           equipItem(target, def.type, inv.id);
-          showToast(`${target.name}に${def.name}を装備した！`);
+          showToast(t('equippedItemToast', { actor: locText(target.name), item: itemName }));
           renderItemsModal();
         };
         acts.appendChild(eqBtn);
@@ -3208,8 +4006,9 @@
       }
       left.appendChild(cv);
 
+      const mName = locText(m.name);
       const txt = document.createElement('div');
-      txt.innerHTML = `<strong>${m.name}</strong> ${(!isRoster && idx === 0) ? '<span style="color:#fbbf24;font-size:11px;">[リーダー]</span>' : ''}<div style="font-size:11px;color:#94a3b8;">HP ${m.hp}/${st.maxHp} ・ MP ${m.mp}/${st.maxMp} ・ 攻${st.atk} ・ 防${st.def} ・ 魔${st.matk}</div>`;
+      txt.innerHTML = `<strong>${mName}</strong> ${(!isRoster && idx === 0) ? `<span style="color:#fbbf24;font-size:11px;">${t('tagLeader')}</span>` : ''}<div style="font-size:11px;color:#94a3b8;">${t('profileStatsLine', { hp: m.hp, maxHp: st.maxHp, mp: m.mp, maxMp: st.maxMp, atk: st.atk, def: st.def, matk: st.matk })}</div>`;
       left.appendChild(txt);
       row.appendChild(left);
 
@@ -3219,7 +4018,7 @@
       const eqBtn = document.createElement('button');
       eqBtn.className = 'action-btn primary';
       eqBtn.style.padding = '4px 9px';
-      eqBtn.textContent = '装備・つよさ';
+      eqBtn.textContent = t('partyEquipBtn');
       eqBtn.onclick = () => {
         state.ui.selectedActorId = m.id;
         openModal('modal-status');
@@ -3230,19 +4029,19 @@
         const leadBtn = document.createElement('button');
         leadBtn.className = 'choice-btn';
         leadBtn.style.padding = '4px 9px';
-        leadBtn.textContent = '先頭へ';
+        leadBtn.textContent = t('partyLeadBtn');
         leadBtn.onclick = () => {
           const picked = state.player.party.splice(idx, 1)[0];
           state.player.party.unshift(picked);
           state.ui.selectedActorId = picked.id;
           updateHud(); renderPartyModal();
-          showToast(`${picked.name}を先頭（リーダー）にした！`);
+          showToast(t('partyLeadToast', { name: locText(picked.name) }));
         };
         acts.appendChild(leadBtn);
 
         const waitBtn = document.createElement('button');
         waitBtn.className = 'close-btn';
-        waitBtn.textContent = '待機へ';
+        waitBtn.textContent = t('partyWaitBtn');
         waitBtn.onclick = () => {
           state.player.party.splice(idx, 1);
           state.player.roster.push(m);
@@ -3253,9 +4052,9 @@
         const joinBtn = document.createElement('button');
         joinBtn.className = 'choice-btn';
         joinBtn.style.padding = '4px 10px';
-        joinBtn.textContent = '同行させる';
+        joinBtn.textContent = t('partyJoinBtn');
         joinBtn.onclick = () => {
-          if (state.player.party.length >= 4) { showToast('パーティは最大4人までです'); return; }
+          if (state.player.party.length >= 4) { showToast(t('partyMaxToast')); return; }
           state.player.roster.splice(idx, 1);
           state.player.party.push(m);
           updateHud(); renderPartyModal();
@@ -3272,7 +4071,7 @@
     if (state.player.roster.length > 0) {
       const h = document.createElement('div');
       h.style.cssText = 'font-size:12px;color:#7dd3fc;margin:8px 0 4px;';
-      h.textContent = '待機メンバー';
+      h.textContent = t('partyStandbyHeader');
       wrap.appendChild(h);
       state.player.roster.forEach((m, idx) => wrap.appendChild(createMemberRow(m, idx, true)));
     }
@@ -3283,20 +4082,22 @@
     wrap.innerHTML = '';
     const unlocked = Object.values(state.waypointRegistry).filter(wp => state.player.unlockedWaypoints[wp.id]);
     if (unlocked.length === 0) {
-      wrap.innerHTML = '<div style="font-size:12px;color:#94a3b8;">解放済みの転送ポイントがありません</div>';
+      wrap.innerHTML = `<div style="font-size:12px;color:#94a3b8;">${t('warpEmpty')}</div>`;
       return;
     }
     unlocked.forEach(wp => {
+      const wpName = locText(wp.name, wp.id);
+      const mapName = locText(wp.mapName, wp.mapId);
       const row = document.createElement('div');
       row.className = 'list-item';
-      row.innerHTML = `<span><strong>${wp.name}</strong> <span style="color:#94a3b8;">(${wp.mapName})</span></span>`;
+      row.innerHTML = `<span><strong>${wpName}</strong> <span style="color:#94a3b8;">(${mapName})</span></span>`;
       const btn = document.createElement('button');
-      btn.className = 'choice-btn'; btn.style.padding = '4px 12px'; btn.textContent = '転送する';
+      btn.className = 'choice-btn'; btn.style.padding = '4px 12px'; btn.textContent = t('warpGoBtn');
       btn.onclick = () => {
         closeAllModals();
         audio.playSe('se_magic');
         enterMap(wp.mapId, wp.x, wp.y, 'down');
-        showToast(`${wp.name}へ転送した！`);
+        showToast(t('evWarpedTo', { name: wpName }));
       };
       row.appendChild(btn);
       wrap.appendChild(row);
@@ -3305,16 +4106,21 @@
 
   function renderDebugModal() {
     const mapRec = getCurrentMap();
-    document.getElementById('debug-info').textContent =
-      `現在マップ: ${mapRec ? mapRec.id : '-'} (${state.player.x}, ${state.player.y}) / 階層パス: ${state.mapStack.join(' > ')} / 変数: ${JSON.stringify(state.player.vars)}`;
+    document.getElementById('debug-info').textContent = t('debugInfo', {
+      map: mapRec ? mapRec.id : '-',
+      x: state.player.x,
+      y: state.player.y,
+      stack: state.mapStack.join(' > '),
+      vars: JSON.stringify(state.player.vars)
+    });
 
     const panel = document.getElementById('debug-flags-panel');
-    panel.innerHTML = '<h4>フラグ一覧（クリックでON/OFF切替テスト）</h4>';
+    panel.innerHTML = `<h4>${t('debugFlagsHeader')}</h4>`;
     const row = document.createElement('div');
     row.className = 'dbg-row';
     const flagKeys = Object.keys(state.player.flags);
     if (flagKeys.length === 0) {
-      row.innerHTML = '<span style="color:#94a3b8;">フラグなし</span>';
+      row.innerHTML = `<span style="color:#94a3b8;">${t('debugNoFlags')}</span>`;
     } else {
       flagKeys.forEach(k => {
         const b = document.createElement('button');
@@ -3336,7 +4142,7 @@
 
     try {
       if (!rawObj || typeof rawObj !== 'object' || !rawObj.worldTree) {
-        throw new Error('JSONに必須の "worldTree" プロパティがありません。');
+        throw new Error(t('errMissingWorldTree'));
       }
 
       // 「現在のキャラを引き継いで新ゲーム開始」が有効なら事前にプロフィールをパッケージ化
@@ -3353,14 +4159,12 @@
       const rawAssetBase = resolved.meta?.assetBaseUrl || './assets/';
       state.assetBaseUrl = joinUrl(state.gameBaseUrl, rawAssetBase);
 
-      document.title = resolved.meta?.title || 'Open JSON RPG Engine';
-      document.getElementById('engineTitle').textContent = resolved.meta?.title || 'Open JSON RPG Engine';
-      document.getElementById('gameSubtitle').textContent = resolved.meta?.subtitle || 'Open JSON RPG Engine';
+      syncTitleTexts();
 
       const pCfg = resolved.player || {};
       const actorsDb = resolved.databases?.actors || {};
       const heroTpl = actorsDb[pCfg.actorId] || Object.values(actorsDb)[0] || {
-        id: 'hero', name: '主人公',
+        id: 'hero', name: { ja: '主人公', en: 'Hero' },
         stats: { hp: 100, maxHp: 100, mp: 30, maxMp: 30, atk: 12, def: 6, matk: 12 },
         equipment: {}, skills: []
       };
@@ -3396,9 +4200,9 @@
       if (carriedProfile) {
         try {
           importPortableProfile(carriedProfile, { importHero: true, importParty: true, importItems: true, importGold: true });
-          carriedNote = '（パーティを引き継ぎました！）';
+          carriedNote = t('carriedOk');
         } catch (carryErr) {
-          carriedNote = `（引継ぎスキップ: ${carryErr.message}）`;
+          carriedNote = t('carriedSkip', { msg: carryErr.message });
         }
       }
 
@@ -3409,14 +4213,15 @@
       enterMap(startMapId, sp.x, sp.y, 'down');
 
       closeAllModals();
-      showToast(`「${resolved.meta?.title || 'RPG'}」を読み込みました！${carriedNote}`);
+      showToast(t('gameLoadedToast', { title: locText(resolved.meta?.title, 'RPG'), note: carriedNote }));
+      autoTranslator.pretranslateGameData();
     } catch (err) {
       console.error('[LoadGame Error]', err);
       if (errEl) {
-        errEl.textContent = `JSON読込エラー: ${err.message}`;
+        errEl.textContent = t('errJsonLoad', { msg: err.message });
         errEl.classList.add('show');
       }
-      showToast('JSONの読み込みに失敗しました');
+      showToast(t('errJsonLoadToast'));
     }
   }
 
@@ -3433,7 +4238,7 @@
   }
 
   function getSaveKey() {
-    const title = state.game?.meta?.title || 'default';
+    const title = getBaseText(state.game?.meta?.title) || 'default';
     return SAVE_PREFIX + title;
   }
 
@@ -3455,7 +4260,7 @@
       localStorage.setItem(getSaveKey(), JSON.stringify(payload));
       showToast(t('saved'));
     } catch (e) {
-      showToast('セーブに失敗しました');
+      showToast(t('saveFailed'));
     }
   }
 
@@ -3469,11 +4274,22 @@
       closeAllModals();
       showToast(t('loaded'));
     } catch (e) {
-      showToast('ロードに失敗しました');
+      showToast(t('loadFailed'));
+    }
+  }
+
+  function setLanguage(lang, notify = false) {
+    state.lang = (lang === 'en') ? 'en' : 'ja';
+    try { localStorage.setItem(LANG_STORAGE_KEY, state.lang); } catch (_) {}
+    applyLanguage();
+    if (notify) showToast(t(state.lang === 'en' ? 'langSwitchedEn' : 'langSwitchedJa'));
+    if (state.game && state.lang !== getSourceLang()) {
+      autoTranslator.pretranslateGameData();
     }
   }
 
   function applyLanguage() {
+    document.documentElement.lang = state.lang;
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     setTxt('btn-lang', t('langBtn'));
     setTxt('btn-sound', audio.enabled ? t('soundOn') : t('soundOff'));
@@ -3491,6 +4307,16 @@
     setTxt('cmd-scout', t('cmdScout'));
     setTxt('cmd-run', t('cmdRun'));
     setTxt('dialog-hint', t('dialogHint'));
+    translateStaticDom();
+    syncTitleTexts();
+    updateHud();
+    if (state.battle.active) {
+      renderBattleBars();
+      updateBattleCmdButtons();
+      const sub = document.getElementById('battle-subcmds');
+      if (sub && sub.classList.contains('show')) sub.classList.remove('show');
+    }
+    refreshActiveModal();
   }
 
   // =========================================================================
@@ -3541,7 +4367,7 @@
     document.getElementById('btn-side-launcher').onclick = () => openModal('modal-launcher');
     document.getElementById('btn-profile').onclick = () => openModal('modal-profile');
     document.getElementById('btn-side-profile').onclick = () => openModal('modal-profile');
-    document.getElementById('btn-lang').onclick = () => { state.lang = state.lang === 'ja' ? 'en' : 'ja'; applyLanguage(); };
+    document.getElementById('btn-lang').onclick = () => setLanguage(state.lang === 'ja' ? 'en' : 'ja', true);
     document.getElementById('btn-sound').onclick = () => audio.toggle();
     document.getElementById('btn-debug').onclick = () => openModal('modal-debug');
     document.getElementById('btn-dpad').onclick = () => document.getElementById('dpad').classList.toggle('show');
@@ -3576,7 +4402,7 @@
         .then(() => showToast(t('promptCopied')))
         .catch(() => {
           document.getElementById('json-paste-area').value = AI_PROMPT_TEMPLATE;
-          showToast('テキスト欄にAIプロンプトを表示しました');
+          showToast(t('promptShown'));
         });
     };
 
@@ -3589,7 +4415,7 @@
           loadGameFromObject(parsed, window.location.href, { carryProfile: isCarryChecked() });
         } catch (err) {
           const errEl = document.getElementById('launcher-error');
-          errEl.textContent = 'JSON構文エラー: ' + err.message;
+          errEl.textContent = t('errJsonSyntax', { msg: err.message });
           errEl.classList.add('show');
         }
       };
@@ -3618,7 +4444,7 @@
         loadGameFromObject(parsed, window.location.href, { carryProfile: isCarryChecked() });
       } catch (err) {
         const errEl = document.getElementById('launcher-error');
-        errEl.textContent = 'JSON構文エラー: ' + err.message;
+        errEl.textContent = t('errJsonSyntax', { msg: err.message });
         errEl.classList.add('show');
       }
     };
@@ -3633,7 +4459,7 @@
         await loadGameFromObject(parsed, url, { carryProfile: isCarryChecked() });
       } catch (err) {
         const errEl = document.getElementById('launcher-error');
-        errEl.textContent = 'URL読込エラー: ' + err.message;
+        errEl.textContent = t('errUrlLoad', { msg: err.message });
         errEl.classList.add('show');
       }
     };
@@ -3644,7 +4470,7 @@
       const text = JSON.stringify(prof, null, 2);
       const blob = new Blob([text], { type: 'application/json' });
       const u = URL.createObjectURL(blob);
-      const heroName = (getHero()?.name || 'adventurer').replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]/g, '_');
+      const heroName = (getBaseText(getHero()?.name) || 'adventurer').replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]/g, '_');
       const a = document.createElement('a');
       a.href = u;
       a.download = `profile_${heroName}.json`;
@@ -3659,13 +4485,13 @@
         .then(() => showToast(t('profileCopied')))
         .catch(() => {
           document.getElementById('profile-json-area').value = text;
-          showToast('テキスト欄にプロフィールJSONを表示しました');
+          showToast(t('profileShown'));
         });
     };
 
     document.getElementById('btn-profile-preview').onclick = () => {
       document.getElementById('profile-json-area').value = JSON.stringify(buildPortableProfile(), null, 2);
-      showToast('現在のプロフィールJSONを表示しました');
+      showToast(t('profilePreviewShown'));
     };
 
     const getProfileImportOpts = () => ({
@@ -3684,7 +4510,7 @@
         renderProfileModal();
         showToast(t('profileImported'));
       } catch (err) {
-        errEl.textContent = `インポートエラー: ${err.message}`;
+        errEl.textContent = t('errImportPrefix', { msg: err.message });
         errEl.classList.add('show');
       }
     };
@@ -3726,7 +4552,7 @@
       const ids = Object.keys(state.game?.databases?.enemies || {});
       startBattleAsync({ enemyIds: ids.slice(0, 2), canEscape: true });
     };
-    document.getElementById('dbg-heal-all').onclick = () => { healPartyAll(); showToast('全員全回復した'); };
+    document.getElementById('dbg-heal-all').onclick = () => { healPartyAll(); showToast(t('debugHealedAll')); };
     document.getElementById('dbg-add-gold').onclick = () => { state.player.gold += 500; updateHud(); showToast('+500 G'); };
     document.getElementById('dbg-export-json').onclick = () => {
       if (!state.rawGameJson) return;
@@ -3756,15 +4582,15 @@
       const validIds = actor.skills.filter(id => skillsDb[id]);
       if (validIds.length === 0) {
         sub.classList.remove('show');
-        addBattleLog(`${actor.name}は使える魔法・スキルがありません（魔導書か仲間の見取りで習得できます）`);
+        addBattleLog(t('battleNoSkills', { actor: locText(actor.name) }));
         return;
       }
 
       const catDefs = [
-        { id: 'all',    label: 'すべて' },
-        { id: 'attack', label: '攻撃' },
-        { id: 'heal',   label: '回復' },
-        { id: 'skill',  label: '特技' }
+        { id: 'all',    label: t('catAll') },
+        { id: 'attack', label: t('catAttackShort') },
+        { id: 'heal',   label: t('catHeal') },
+        { id: 'skill',  label: t('catSkill') }
       ];
       const nonEmptyCats = catDefs.filter(cd =>
         cd.id !== 'all' && validIds.some(id => classifySkillCategory(skillsDb[id]) === cd.id)
@@ -3790,7 +4616,7 @@
       } else {
         const lbl = document.createElement('span');
         lbl.style.cssText = 'font-size:11px;color:#94a3b8;font-weight:700;';
-        lbl.textContent = `習得スキル (${validIds.length})`;
+        lbl.textContent = t('battleSkillCount', { n: validIds.length });
         tabWrap.appendChild(lbl);
       }
       toolbar.appendChild(tabWrap);
@@ -3798,7 +4624,7 @@
       if (validIds.length > 1) {
         const sortBtn = document.createElement('button');
         sortBtn.className = 'subcmd-sort';
-        sortBtn.textContent = state.ui.battleSkillSort === 'mastery' ? '順: 習熟Lv↓' : '順: 習得順';
+        sortBtn.textContent = state.ui.battleSkillSort === 'mastery' ? t('sortMastery') : t('sortOrder');
         sortBtn.onclick = () => {
           state.ui.battleSkillSort = state.ui.battleSkillSort === 'mastery' ? 'order' : 'mastery';
           renderBattleMagicSubcmds();
@@ -3824,10 +4650,14 @@
         const b = document.createElement('button');
         b.className = 'skill-cmd-btn';
         b.disabled = !canAfford;
-        b.title = `習熟Lv.${info.lv}（威力${info.percent}%）${info.isMax ? ' ★極意' : ` / 次Lvまであと${info.remaining}回`}`;
+        b.title = t('skillBtnTitle', {
+          lv: info.lv,
+          pct: info.percent,
+          extra: info.isMax ? t('skillBtnTitleMax') : t('skillBtnTitleNext', { rem: info.remaining })
+        });
         b.innerHTML = `
           <div class="skill-cmd-top">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sk.name}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${locText(sk.name, skId)}</span>
             <span class="skill-tag">${getSkillTargetShort(sk)}</span>
           </div>
           <div class="skill-cmd-meta">
@@ -3857,7 +4687,7 @@
         const it = itemsDb[inv.id];
         return it && it.type === 'consumable' && !isBookItem(it) && inv.qty > 0;
       });
-      if (consumables.length === 0) { addBattleLog('使えるどうぐがありません'); return; }
+      if (consumables.length === 0) { addBattleLog(t('battleNoItems')); return; }
 
       const grid = document.createElement('div');
       grid.className = 'subcmd-grid';
@@ -3866,8 +4696,8 @@
         const b = document.createElement('button');
         b.className = 'skill-cmd-btn';
         b.innerHTML = `
-          <div class="skill-cmd-top"><span>${it.name}</span><span class="skill-tag">×${inv.qty}</span></div>
-          <div class="skill-cmd-meta"><span>${it.healHp ? `HP+${it.healHp}` : ''}${it.cureStatuses ? ' 状態回復' : ''}</span></div>
+          <div class="skill-cmd-top"><span>${locText(it.name, inv.id)}</span><span class="skill-tag">×${inv.qty}</span></div>
+          <div class="skill-cmd-meta"><span>${it.healHp ? `HP+${it.healHp}` : ''}${it.cureStatuses ? t('battleItemStatusCure') : ''}</span></div>
         `;
         b.onclick = () => performBattleAction('item', inv.id);
         grid.appendChild(b);
@@ -3910,9 +4740,15 @@
     resizeCanvas();
     initAdSlots();
     bindEvents();
-    applyLanguage();
 
     const params = new URLSearchParams(window.location.search);
+    const paramLang = (params.get('lang') || '').toLowerCase();
+    let savedLang = '';
+    try { savedLang = localStorage.getItem(LANG_STORAGE_KEY) || ''; } catch (_) {}
+    if (paramLang === 'en' || paramLang === 'ja') state.lang = paramLang;
+    else if (savedLang === 'en' || savedLang === 'ja') state.lang = savedLang;
+    applyLanguage();
+
     const gameUrl = params.get('game');
     if (gameUrl) {
       try {
@@ -3932,6 +4768,10 @@
 
   global.OpenJsonRpgEngine = {
     state,
+    setLanguage,
+    locText,
+    locTextAsync,
+    autoTranslator,
     loadGameFromObject,
     buildPortableProfile,
     importPortableProfile,
