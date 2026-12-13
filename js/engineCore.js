@@ -1,7 +1,7 @@
 'use strict';
 
 // =========================================================================
-// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.5.4 (マップ遷移ループ防止・押しっぱなしキー解除対応)
+// Open JSON RPG Engine - Core Engine (js/engineCore.js) v1.6.0 (魔導書・見取り習得・習熟度・スキルメニュー整理対応)
 // ・$ref 再帰外部JSONローダー ＆ バリデータ
 // ・無限ネスト・マップツリー (worldTree.children) ＆ スタック自動復元
 // ・ペーパードール重ね着合成 (64x64 4x4 方向別Z順) ＆ 装備連動
@@ -18,6 +18,21 @@
   const SAVE_PREFIX = 'open_json_rpg_save_v1_';
   const PROFILE_SCHEMA = 'open_json_rpg_profile_v1';
   const MOVE_KEY_CODES = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  const OBSERVE_LEARN_MIN_DEFAULT = 30;
+  const OBSERVE_LEARN_MAX_DEFAULT = 50;
+  // 習熟度テーブル（Lv.1は非常に弱い35%からスタートし、使い込むほど最大210%まで成長）
+  const SKILL_MASTERY_TABLE = [
+    { lv: 1,  uses: 0,  mult: 0.35, magicLv: 1, title: '見習い' },
+    { lv: 2,  uses: 3,  mult: 0.50, magicLv: 1, title: '初歩' },
+    { lv: 3,  uses: 7,  mult: 0.65, magicLv: 1, title: '入門' },
+    { lv: 4,  uses: 12, mult: 0.80, magicLv: 2, title: '熟練' },
+    { lv: 5,  uses: 18, mult: 1.00, magicLv: 2, title: '一人前' },
+    { lv: 6,  uses: 26, mult: 1.18, magicLv: 2, title: '達人' },
+    { lv: 7,  uses: 36, mult: 1.38, magicLv: 3, title: '熟達' },
+    { lv: 8,  uses: 48, mult: 1.60, magicLv: 3, title: '奥義' },
+    { lv: 9,  uses: 62, mult: 1.82, magicLv: 3, title: '極致' },
+    { lv: 10, uses: 80, mult: 2.10, magicLv: 3, title: '極意' }
+  ];
 
   const AI_PROMPT_TEMPLATE = `あなたは「Open JSON RPG Engine (v1.5.0)」用のゲームデータJSONを作成するRPGシナリオライター兼ゲームデザイナーです。
 以下の仕様を厳守し、説明文は付けずに有効なJSONのみを出力してください。
@@ -34,6 +49,7 @@
 7. 転送ポイント: warps (直接ワープ床) と waypoints (ファストトラベル拠点)。
 8. イベント床: tileEvents (trigger: "onStep" | "onInspect" | "onEnterMap", once: true, when: {...}, events: [...])。
 9. 敵は renderType: "sprite" または "paperdoll"（着せ替え人型）を指定可能。状態異常(statuses: poison, paralysis等)も使用可能。
+10. 魔導書・指南書アイテム: items に {"type": "book", "teachesSkill": "fire", "consumeOnRead": true} を定義可能。魔法・スキルは使い込むほど習熟度Lvが上がり、仲間が使うのを30〜50回(ランダム)見ると他メンバーも見取り習得可能。
 
 【ユーザー要望】
 ここにあなたの作りたいRPGのストーリーや世界観を書いてください：
@@ -159,7 +175,13 @@
     npcsRuntime: [],
     ui: {
       activeModal: null,
-      selectedActorId: null
+      selectedActorId: null,
+      statusTab: 'equip',
+      statusSkillCat: 'all',
+      statusSkillSort: 'mastery',
+      itemsTab: 'all',
+      battleSkillCat: 'all',
+      battleSkillSort: 'mastery'
     },
     dialog: {
       active: false,
@@ -723,6 +745,7 @@
       if (!def) return;
       embeddedItems[itemId] = deepClone(def);
       if (def.layerSprite) collectPaperdollKey(def.layerSprite);
+      if (def.teachesSkill) collectSkill(def.teachesSkill);
       if (Array.isArray(def.cureStatuses)) {
         def.cureStatuses.forEach(sid => {
           if (statusesDb[sid]) embeddedStatuses[sid] = deepClone(statusesDb[sid]);
@@ -1112,6 +1135,187 @@
   }
 
   // =========================================================================
+  // 9.5 魔法・スキル習熟度 ＆ 魔導書習得 ＆ 仲間見取り習得システム
+  // =========================================================================
+  function ensureActorSkillMeta(actor) {
+    if (!actor) return;
+    if (!Array.isArray(actor.skills)) actor.skills = [];
+    if (!actor.skillMastery || typeof actor.skillMastery !== 'object') actor.skillMastery = {};
+    if (!actor.skillObserve || typeof actor.skillObserve !== 'object') actor.skillObserve = {};
+  }
+
+  function isBookItem(def) {
+    return Boolean(def && (def.type === 'book' || def.type === 'skillbook' || def.teachesSkill));
+  }
+
+  function classifySkillCategory(sk) {
+    if (!sk) return 'attack';
+    if (sk.effectType === 'heal' || sk.target === 'allyAll' || sk.target === 'allySingle') return 'heal';
+    if (sk.category === 'skill') return 'skill';
+    return 'attack';
+  }
+
+  function getSkillTargetShort(sk) {
+    if (!sk) return '';
+    if (sk.target === 'enemyAll') return '敵全';
+    if (sk.target === 'allyAll') return '味全';
+    if (sk.target === 'allySingle') return '味単';
+    return '単';
+  }
+
+  function getSkillMasteryInfo(actor, skillId) {
+    ensureActorSkillMeta(actor);
+    const uses = Math.max(0, Math.floor(Number(actor.skillMastery[skillId]) || 0));
+    let cur = SKILL_MASTERY_TABLE[0];
+    let next = SKILL_MASTERY_TABLE[1] || null;
+    for (let i = 0; i < SKILL_MASTERY_TABLE.length; i++) {
+      if (uses >= SKILL_MASTERY_TABLE[i].uses) {
+        cur = SKILL_MASTERY_TABLE[i];
+        next = SKILL_MASTERY_TABLE[i + 1] || null;
+      } else {
+        break;
+      }
+    }
+    const progress = next
+      ? clamp((uses - cur.uses) / Math.max(1, next.uses - cur.uses), 0, 1)
+      : 1;
+    return {
+      lv: cur.lv,
+      uses,
+      mult: cur.mult,
+      percent: Math.round(cur.mult * 100),
+      magicLv: cur.magicLv,
+      title: cur.title,
+      isMax: !next,
+      nextUses: next ? next.uses : null,
+      remaining: next ? Math.max(0, next.uses - uses) : 0,
+      progress
+    };
+  }
+
+  function recordSkillUse(actor, skillId) {
+    ensureActorSkillMeta(actor);
+    const before = getSkillMasteryInfo(actor, skillId);
+    actor.skillMastery[skillId] = before.uses + 1;
+    const after = getSkillMasteryInfo(actor, skillId);
+    return { before, after, leveledUp: after.lv > before.lv };
+  }
+
+  function learnSkillForActor(actor, skillId, initialUses = 0) {
+    if (!actor || !skillId) return false;
+    ensureActorSkillMeta(actor);
+    if (actor.skills.includes(skillId)) return false;
+    actor.skills.push(skillId);
+    if (actor.skillMastery[skillId] === undefined) {
+      actor.skillMastery[skillId] = Math.max(0, Math.floor(Number(initialUses) || 0));
+    }
+    if (actor.skillObserve[skillId]) delete actor.skillObserve[skillId];
+    return true;
+  }
+
+  function getObserveRange(skillDef) {
+    const minRaw = skillDef?.observeMin ?? state.game?.meta?.observeLearnMin ?? OBSERVE_LEARN_MIN_DEFAULT;
+    const maxRaw = skillDef?.observeMax ?? state.game?.meta?.observeLearnMax ?? OBSERVE_LEARN_MAX_DEFAULT;
+    const min = Math.max(1, Math.floor(Number(minRaw) || OBSERVE_LEARN_MIN_DEFAULT));
+    const max = Math.max(min, Math.floor(Number(maxRaw) || OBSERVE_LEARN_MAX_DEFAULT));
+    return { min, max };
+  }
+
+  function rollUniqueObserveTarget(skillId, min, max) {
+    const usedTargets = new Set();
+    [...state.player.party, ...state.player.roster].forEach(m => {
+      const tVal = m?.skillObserve?.[skillId]?.target;
+      if (typeof tVal === 'number') usedTargets.add(tVal);
+    });
+    const span = max - min + 1;
+    let picked = min + Math.floor(Math.random() * span);
+    if (span > 1) {
+      for (let tries = 0; tries < 24 && usedTargets.has(picked); tries++) {
+        picked = min + Math.floor(Math.random() * span);
+      }
+    }
+    return picked;
+  }
+
+  function processAllyObservation(caster, skillId, skillDef) {
+    if (!caster || !skillId || !skillDef || skillDef.learnableByWatch === false) return [];
+    const results = [];
+    const { min, max } = getObserveRange(skillDef);
+
+    state.player.party.forEach(m => {
+      if (!m || m.id === caster.id || m.hp <= 0) return;
+      ensureActorSkillMeta(m);
+      if (m.skills.includes(skillId)) return;
+
+      if (!m.skillObserve[skillId] || typeof m.skillObserve[skillId].target !== 'number') {
+        m.skillObserve[skillId] = {
+          count: 0,
+          target: rollUniqueObserveTarget(skillId, min, max)
+        };
+      }
+      const obs = m.skillObserve[skillId];
+      obs.count = (Number(obs.count) || 0) + 1;
+
+      if (obs.count >= obs.target) {
+        learnSkillForActor(m, skillId, 0);
+        results.push({ type: 'learned', member: m, count: obs.count });
+      } else if (obs.count === 1) {
+        results.push({ type: 'started', member: m, count: 1 });
+      }
+    });
+    return results;
+  }
+
+  function getObserveStageInfo(obs) {
+    const count = Number(obs?.count) || 0;
+    const target = Math.max(1, Number(obs?.target) || 40);
+    const ratio = clamp(count / target, 0, 0.98);
+    if (ratio >= 0.8) return { label: 'あと少しで習得！', color: '#fbbf24', ratio };
+    if (ratio >= 0.5) return { label: 'コツを掴みかけている', color: '#4ade80', ratio };
+    if (ratio >= 0.25) return { label: '動きを覚えている', color: '#38bdf8', ratio };
+    return { label: '観察中', color: '#94a3b8', ratio };
+  }
+
+  function getMasteryBadgeColor(lv) {
+    if (lv >= 10) return '#fbbf24';
+    if (lv >= 7) return '#c084fc';
+    if (lv >= 5) return '#4ade80';
+    if (lv >= 3) return '#38bdf8';
+    return '#94a3b8';
+  }
+
+  function injectV16Styles() {
+    if (document.getElementById('rpg-v16-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'rpg-v16-styles';
+    style.textContent = `
+      #battle-subcmds.show { flex-direction:column; align-items:stretch; }
+      .subcmd-toolbar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:space-between; margin-bottom:6px; padding-bottom:5px; border-bottom:1px solid rgba(148,163,184,0.22); width:100%; }
+      .subcmd-tabs { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+      .subcmd-tab { background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:3px 8px; font-size:11px; cursor:pointer; font-weight:700; }
+      .subcmd-tab.active { background:#1e3a5f; color:#fbbf24; border-color:#fbbf24; }
+      .subcmd-sort { background:#1e293b; color:#7dd3fc; border:1px solid #475569; border-radius:6px; padding:3px 7px; font-size:10.5px; cursor:pointer; }
+      .subcmd-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; max-height:148px; overflow-y:auto; width:100%; padding-right:2px; }
+      @media (max-width:520px) { .subcmd-grid { grid-template-columns:1fr; } }
+      .skill-cmd-btn { display:flex; flex-direction:column; gap:2px; text-align:left; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:7px; padding:6px 8px; cursor:pointer; transition:border-color .15s, background .15s; }
+      .skill-cmd-btn:hover:not(:disabled) { border-color:#fbbf24; background:#1e293b; }
+      .skill-cmd-btn:disabled { opacity:0.48; cursor:not-allowed; }
+      .skill-cmd-top { display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:12px; font-weight:700; }
+      .skill-cmd-meta { display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:10.5px; color:#94a3b8; }
+      .skill-tag { font-size:9.5px; padding:1px 4px; border-radius:4px; background:rgba(56,189,248,0.16); color:#7dd3fc; font-weight:700; white-space:nowrap; }
+      .skill-lv-badge { font-size:10px; font-weight:700; }
+      .status-subtabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+      .status-subtab { flex:1; min-width:90px; background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:7px; padding:6px 8px; font-size:12px; font-weight:700; cursor:pointer; text-align:center; }
+      .status-subtab.active { background:#1e293b; color:#fbbf24; border-color:#fbbf24; box-shadow:0 0 8px rgba(251,191,36,0.2); }
+      .scroll-list-box { max-height:245px; overflow-y:auto; padding-right:3px; display:flex; flex-direction:column; gap:6px; }
+      .mastery-card { background:#070d1c; border:1px solid #334155; border-radius:7px; padding:7px 9px; font-size:12px; }
+      .mastery-bar-track { height:5px; background:#1e293b; border-radius:999px; overflow:hidden; margin-top:4px; }
+      .mastery-bar-fill { height:100%; border-radius:999px; transition:width .2s; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // =========================================================================
   // 10. 上半身立ち絵（バストアップ）＆ ダイアログシステム
   // =========================================================================
   async function renderPortraitIntoSlot(slotEl, portraitRef, expression = 'normal', fallbackAppearance = null) {
@@ -1413,6 +1617,15 @@
           audio.playBgm(ev.bgm, true);
         } else if (ev.type === 'playSe') {
           audio.playSe(ev.se);
+        } else if (ev.type === 'learnSkill') {
+          const skDef = state.game?.databases?.skills?.[ev.skillId];
+          const targetActor = ev.actorId
+            ? [...state.player.party, ...state.player.roster].find(m => m.id === ev.actorId)
+            : getHero();
+          if (targetActor && skDef && learnSkillForActor(targetActor, ev.skillId, ev.initialUses || 0)) {
+            audio.playSe('se_magic');
+            showToast(`📖 ${targetActor.name}は「${skDef.name}」を覚えた！（習熟Lv.1）`);
+          }
         } else if (ev.type === 'toast') {
           showToast(interpolateText(ev.text || ''));
         }
@@ -1441,6 +1654,8 @@
       maxMp: base.maxMp ?? base.mp ?? 20,
       equipment: actorTpl.equipment || {},
       skills: actorTpl.skills || [],
+      skillMastery: deepClone(actorTpl.skillMastery || {}),
+      skillObserve: deepClone(actorTpl.skillObserve || {}),
       statuses: []
     };
     if (state.player.party.length < 4) {
@@ -2193,12 +2408,14 @@
       actor.mp -= mpCost;
       if (sk.se) audio.playSe(sk.se);
 
+      const masteryBefore = getSkillMasteryInfo(actor, paramId);
       const scaleBonus = (sk.scaling?.matk ? aStats.matk * sk.scaling.matk : 0) + (sk.scaling?.atk ? aStats.atk * sk.scaling.atk : 0);
       const isHeal = sk.effectType === 'heal';
       const isAoe = sk.target === 'enemyAll';
 
       if (isHeal) {
-        const healAmt = Math.max(1, Math.floor((sk.power || 25) + scaleBonus));
+        const rawHeal = (Number(sk.power) || 25) + scaleBonus;
+        const healAmt = Math.max(3, Math.floor(rawHeal * masteryBefore.mult));
         state.player.party.forEach(m => {
           if (m.hp > 0) {
             const ms = computeActorStats(m);
@@ -2208,11 +2425,12 @@
             }
           }
         });
-        addBattleLog(`${actor.name}は${sk.name}を唱えた！ 味方全体のHPが ${healAmt} 回復！`);
-        waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, value: healAmt, isHeal: true, isAoe: false, magicLv: 2 }) || 700;
+        addBattleLog(`${actor.name}は${sk.name}[Lv.${masteryBefore.lv}]を唱えた！ 味方全体のHPが ${healAmt} 回復！`);
+        waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, value: healAmt, isHeal: true, isAoe: false, magicLv: masteryBefore.magicLv }) || 700;
       } else {
         const tDef = Number(target.def) || 0;
-        const dmg = Math.max(4, Math.floor((Number(sk.power) || 18) + scaleBonus - tDef * 0.3));
+        const rawPow = (Number(sk.power) || 18) + scaleBonus;
+        const dmg = Math.max(2, Math.floor(rawPow * masteryBefore.mult - tDef * 0.3));
         const hitList = isAoe ? state.battle.enemies.filter(e => e.hp > 0) : [target];
         hitList.forEach(en => {
           en.hp = Math.max(0, en.hp - dmg);
@@ -2223,9 +2441,27 @@
             }
           }
         });
-        addBattleLog(`${actor.name}の${sk.name}！ ${isAoe ? '魔物全体' : target.name}に ${dmg} のダメージ！`);
-        waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, targetIdx: state.battle.targetIdx, value: dmg, isHeal: false, isAoe, magicLv: 2 }) || 700;
+        addBattleLog(`${actor.name}の${sk.name}[Lv.${masteryBefore.lv}]！ ${isAoe ? '魔物全体' : target.name}に ${dmg} のダメージ！`);
+        waitMs = state.battle.renderer?.playSkillEffect({ skill: sk, targetIdx: state.battle.targetIdx, value: dmg, isHeal: false, isAoe, magicLv: masteryBefore.magicLv }) || 700;
       }
+
+      // 習熟度カウントアップ ＆ 成長判定
+      const growth = recordSkillUse(actor, paramId);
+      if (growth.leveledUp) {
+        addBattleLog(`✨ ${actor.name}の「${sk.name}」が習熟 Lv.${growth.after.lv}（威力${growth.after.percent}%）に成長した！`);
+      }
+
+      // 仲間からの見取り習得（生存している他メンバーが個別のランダム回数 30〜50回 で習得）
+      const obsEvents = processAllyObservation(actor, paramId, sk);
+      obsEvents.forEach(oev => {
+        if (oev.type === 'learned') {
+          audio.playSe('se_skill');
+          addBattleLog(`💡 ${oev.member.name}は${actor.name}の動きを見て「${sk.name}」を見取り習得した！（習熟Lv.1）`);
+          showToast(`💡 ${oev.member.name}は「${sk.name}」を覚えた！`);
+        } else if (oev.type === 'started') {
+          addBattleLog(`👀 ${oev.member.name}は「${sk.name}」のコツを観察し始めた…`);
+        }
+      });
     } else if (action === 'defend') {
       state.battle.busy = true; setBattleCmdsDisabled(true);
       state.battle.defendingIds[actor.id] = true;
@@ -2540,6 +2776,7 @@
     if (!actor) return;
     if (!actor.stats) actor.stats = {};
     if (!actor.equipment) actor.equipment = {};
+    ensureActorSkillMeta(actor);
 
     const st = computeActorStats(actor);
     const itemsDb = state.game?.databases?.items || {};
@@ -2585,92 +2822,211 @@
     prevWrap.appendChild(statsGrid);
     wrap.appendChild(prevWrap);
 
-    if (Array.isArray(actor.skills) && actor.skills.length > 0) {
-      const skDiv = document.createElement('div');
-      skDiv.style.cssText = 'font-size:11.5px;color:#cbd5e1;margin-bottom:8px;padding:6px 10px;background:#070d1c;border:1px solid #334155;border-radius:6px;';
-      const names = actor.skills.map(id => {
-        const s = skillsDb[id];
-        return s ? `${s.name}(MP${s.mpCost || 0})` : id;
-      });
-      skDiv.innerHTML = `<strong style="color:#7dd3fc;">習得スキル:</strong> ${names.join(' / ')}`;
-      wrap.appendChild(skDiv);
-    }
+    // サブタブ（装備・強化 / スキル・習熟 / 見取り中）
+    const skillCount = actor.skills.filter(id => skillsDb[id]).length;
+    const obsEntries = Object.entries(actor.skillObserve || {}).filter(([id, o]) => !actor.skills.includes(id) && skillsDb[id] && (o?.count || 0) > 0);
+    const curTab = state.ui.statusTab || 'equip';
 
-    const slotLabels = { weapon: '武器', armor: '鎧・服', head: '兜・頭', shield: '盾', legs: '脚', back: 'マント' };
-    const alwaysShowSlots = new Set(['weapon', 'armor', 'head', 'shield']);
-    Object.entries(slotLabels).forEach(([slot, label]) => {
-      const curId = actor.equipment?.[slot] || '';
-      const owned = state.player.inventory.filter(inv => itemsDb[inv.id]?.type === slot && inv.qty > 0);
-      if (!alwaysShowSlots.has(slot) && !curId && owned.length === 0) return;
-
-      const row = document.createElement('div');
-      row.className = 'equip-slot-row';
-      row.innerHTML = `<span><strong>${label}</strong></span>`;
-
-      const sel = document.createElement('select');
-      sel.className = 'equip-select';
-      sel.innerHTML = `<option value="">（なし）</option>`;
-      if (curId && itemsDb[curId]) {
-        const opt = document.createElement('option');
-        opt.value = curId;
-        opt.textContent = `${itemsDb[curId].name} [装備中]`;
-        opt.selected = true;
-        sel.appendChild(opt);
-      }
-      owned.forEach(inv => {
-        if (inv.id === curId) return;
-        const opt = document.createElement('option');
-        opt.value = inv.id;
-        opt.textContent = `${itemsDb[inv.id].name} (×${inv.qty})`;
-        sel.appendChild(opt);
-      });
-      sel.onchange = () => {
-        equipItem(actor, slot, sel.value || null);
-        renderStatusModal();
-      };
-      row.appendChild(sel);
-      wrap.appendChild(row);
-    });
-
-    const spRow = document.createElement('div');
-    spRow.className = 'dbg-row';
-    spRow.style.marginTop = '8px';
-    const addSpBtn = (label, applyFn) => {
+    const subTabBar = document.createElement('div');
+    subTabBar.className = 'status-subtabs';
+    [
+      { id: 'equip',   label: '⚔ 装備・強化' },
+      { id: 'skills',  label: `✨ スキル (${skillCount})` },
+      { id: 'observe', label: `👀 見取り中 (${obsEntries.length})` }
+    ].forEach(tb => {
       const b = document.createElement('button');
-      b.className = 'action-btn primary';
-      b.textContent = label;
-      b.onclick = () => {
-        if (state.player.sp < 5) { showToast('SPが足りません'); return; }
-        state.player.sp -= 5;
-        applyFn();
-        updateHud();
+      b.className = `status-subtab ${curTab === tb.id ? 'active' : ''}`;
+      b.textContent = tb.label;
+      b.onclick = () => { state.ui.statusTab = tb.id; renderStatusModal(); };
+      subTabBar.appendChild(b);
+    });
+    wrap.appendChild(subTabBar);
+
+    if (curTab === 'equip') {
+      const slotLabels = { weapon: '武器', armor: '鎧・服', head: '兜・頭', shield: '盾', legs: '脚', back: 'マント' };
+      const alwaysShowSlots = new Set(['weapon', 'armor', 'head', 'shield']);
+      Object.entries(slotLabels).forEach(([slot, label]) => {
+        const curId = actor.equipment?.[slot] || '';
+        const owned = state.player.inventory.filter(inv => itemsDb[inv.id]?.type === slot && inv.qty > 0);
+        if (!alwaysShowSlots.has(slot) && !curId && owned.length === 0) return;
+
+        const row = document.createElement('div');
+        row.className = 'equip-slot-row';
+        row.innerHTML = `<span><strong>${label}</strong></span>`;
+
+        const sel = document.createElement('select');
+        sel.className = 'equip-select';
+        sel.innerHTML = `<option value="">（なし）</option>`;
+        if (curId && itemsDb[curId]) {
+          const opt = document.createElement('option');
+          opt.value = curId;
+          opt.textContent = `${itemsDb[curId].name} [装備中]`;
+          opt.selected = true;
+          sel.appendChild(opt);
+        }
+        owned.forEach(inv => {
+          if (inv.id === curId) return;
+          const opt = document.createElement('option');
+          opt.value = inv.id;
+          opt.textContent = `${itemsDb[inv.id].name} (×${inv.qty})`;
+          sel.appendChild(opt);
+        });
+        sel.onchange = () => {
+          equipItem(actor, slot, sel.value || null);
+          renderStatusModal();
+        };
+        row.appendChild(sel);
+        wrap.appendChild(row);
+      });
+
+      const spRow = document.createElement('div');
+      spRow.className = 'dbg-row';
+      spRow.style.marginTop = '8px';
+      const addSpBtn = (label, applyFn) => {
+        const b = document.createElement('button');
+        b.className = 'action-btn primary';
+        b.textContent = label;
+        b.onclick = () => {
+          if (state.player.sp < 5) { showToast('SPが足りません'); return; }
+          state.player.sp -= 5;
+          applyFn();
+          updateHud();
+          renderStatusModal();
+        };
+        spRow.appendChild(b);
+      };
+      addSpBtn('SP5: 最大HP +15', () => {
+        actor.stats.maxHp = (actor.stats.maxHp || actor.maxHp || 100) + 15;
+        actor.maxHp = (actor.maxHp || 100) + 15;
+        actor.hp = (actor.hp || 0) + 15;
+      });
+      addSpBtn('SP5: 攻撃力 +3', () => {
+        actor.stats.atk = (actor.stats.atk || 10) + 3;
+      });
+      addSpBtn('SP5: 防御力 +2', () => {
+        actor.stats.def = (actor.stats.def || 5) + 2;
+      });
+      addSpBtn('SP5: 魔力 +3', () => {
+        actor.stats.matk = (actor.stats.matk || 10) + 3;
+      });
+      wrap.appendChild(spRow);
+    } else if (curTab === 'skills') {
+      const validIds = actor.skills.filter(id => skillsDb[id]);
+      if (validIds.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:12px;background:#070d1c;border:1px solid #334155;border-radius:7px;line-height:1.6;';
+        empty.textContent = 'まだ魔法・スキルを覚えていません。どうぐ画面で「魔導書・指南書」を読むか、戦闘中に仲間の技を見続けると習得できます。';
+        wrap.appendChild(empty);
+        return;
+      }
+
+      const toolbar = document.createElement('div');
+      toolbar.className = 'subcmd-toolbar';
+      const catWrap = document.createElement('div');
+      catWrap.className = 'subcmd-tabs';
+      const catDefs = [
+        { id: 'all',    label: `すべて(${validIds.length})` },
+        { id: 'attack', label: '攻撃魔法' },
+        { id: 'heal',   label: '回復' },
+        { id: 'skill',  label: '特技' }
+      ];
+      let curCat = state.ui.statusSkillCat || 'all';
+      if (curCat !== 'all' && !validIds.some(id => classifySkillCategory(skillsDb[id]) === curCat)) {
+        curCat = 'all';
+        state.ui.statusSkillCat = 'all';
+      }
+      catDefs.forEach(cd => {
+        const cnt = cd.id === 'all' ? validIds.length : validIds.filter(id => classifySkillCategory(skillsDb[id]) === cd.id).length;
+        if (cd.id !== 'all' && cnt === 0) return;
+        const b = document.createElement('button');
+        b.className = `subcmd-tab ${curCat === cd.id ? 'active' : ''}`;
+        b.textContent = cd.id === 'all' ? cd.label : `${cd.label}(${cnt})`;
+        b.onclick = () => { state.ui.statusSkillCat = cd.id; renderStatusModal(); };
+        catWrap.appendChild(b);
+      });
+      toolbar.appendChild(catWrap);
+
+      const sortBtn = document.createElement('button');
+      sortBtn.className = 'subcmd-sort';
+      sortBtn.textContent = state.ui.statusSkillSort === 'mastery' ? '順: 習熟Lv↓' : '順: 習得順';
+      sortBtn.onclick = () => {
+        state.ui.statusSkillSort = state.ui.statusSkillSort === 'mastery' ? 'order' : 'mastery';
         renderStatusModal();
       };
-      spRow.appendChild(b);
-    };
-    addSpBtn('SP5: 最大HP +15', () => {
-      actor.stats.maxHp = (actor.stats.maxHp || actor.maxHp || 100) + 15;
-      actor.maxHp = (actor.maxHp || 100) + 15;
-      actor.hp = (actor.hp || 0) + 15;
-    });
-    addSpBtn('SP5: 攻撃力 +3', () => {
-      actor.stats.atk = (actor.stats.atk || 10) + 3;
-    });
-    addSpBtn('SP5: 防御力 +2', () => {
-      actor.stats.def = (actor.stats.def || 5) + 2;
-    });
-    addSpBtn('SP5: 魔力 +3', () => {
-      actor.stats.matk = (actor.stats.matk || 10) + 3;
-    });
-    wrap.appendChild(spRow);
+      toolbar.appendChild(sortBtn);
+      wrap.appendChild(toolbar);
+
+      let list = validIds.filter(id => curCat === 'all' || classifySkillCategory(skillsDb[id]) === curCat);
+      if (state.ui.statusSkillSort === 'mastery') {
+        list = [...list].sort((a, b) => getSkillMasteryInfo(actor, b).uses - getSkillMasteryInfo(actor, a).uses);
+      }
+
+      const box = document.createElement('div');
+      box.className = 'scroll-list-box';
+      list.forEach(skId => {
+        const sk = skillsDb[skId];
+        const info = getSkillMasteryInfo(actor, skId);
+        const col = getMasteryBadgeColor(info.lv);
+        const card = document.createElement('div');
+        card.className = 'mastery-card';
+        const nextTxt = info.isMax
+          ? '★MAX（極意）'
+          : `使用 ${info.uses}/${info.nextUses}回（次Lvまであと${info.remaining}回）`;
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span><strong>${sk.name}</strong> <span class="skill-tag">${getSkillTargetShort(sk)}</span> <span style="color:#38bdf8;font-size:11px;">MP${sk.mpCost || 0}</span></span>
+            <span style="color:${col};font-weight:700;font-size:11.5px;">Lv.${info.lv}${info.isMax ? '★' : ''}（威力 ${info.percent}%）</span>
+          </div>
+          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${info.title} ・ ${nextTxt}</div>
+          <div class="mastery-bar-track"><div class="mastery-bar-fill" style="width:${Math.round(info.progress * 100)}%;background:${col};"></div></div>
+        `;
+        box.appendChild(card);
+      });
+      wrap.appendChild(box);
+    } else if (curTab === 'observe') {
+      const note = document.createElement('div');
+      note.style.cssText = 'font-size:11px;color:#94a3b8;margin-bottom:8px;padding:6px 8px;background:rgba(15,23,42,0.7);border-radius:6px;line-height:1.5;';
+      note.textContent = '戦闘中に仲間が使う魔法・スキルを見続けると、各キャラごとにランダムな回数（30〜50回）で見取り習得できます。';
+      wrap.appendChild(note);
+
+      if (obsEntries.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:10px;background:#070d1c;border:1px solid #334155;border-radius:7px;';
+        empty.textContent = '現在、見取り中の魔法・スキルはありません。仲間と戦闘して技を見せてもらいましょう！';
+        wrap.appendChild(empty);
+      } else {
+        const box = document.createElement('div');
+        box.className = 'scroll-list-box';
+        obsEntries
+          .sort((a, b) => (b[1].count || 0) - (a[1].count || 0))
+          .forEach(([skId, obs]) => {
+            const sk = skillsDb[skId];
+            const stg = getObserveStageInfo(obs);
+            const card = document.createElement('div');
+            card.className = 'mastery-card';
+            card.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span><strong>${sk.name}</strong> <span class="skill-tag">${getSkillTargetShort(sk)}</span></span>
+                <span style="color:${stg.color};font-weight:700;font-size:11px;">${stg.label}</span>
+              </div>
+              <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">観察回数: ${obs.count}回（必要回数はキャラ毎にランダム）</div>
+              <div class="mastery-bar-track"><div class="mastery-bar-fill" style="width:${Math.round(stg.ratio * 100)}%;background:${stg.color};"></div></div>
+            `;
+            box.appendChild(card);
+          });
+        wrap.appendChild(box);
+      }
+    }
   }
 
   function renderItemsModal() {
     const wrap = document.getElementById('items-content');
     const itemsDb = state.game?.databases?.items || {};
+    const skillsDb = state.game?.databases?.skills || {};
     wrap.innerHTML = '';
 
     const target = getSelectedMember(false) || getHero();
+    if (target) ensureActorSkillMeta(target);
     const tabs = buildMemberTabs(() => renderItemsModal(), false, '対象キャラ:');
     if (tabs) wrap.appendChild(tabs);
 
@@ -2690,16 +3046,100 @@
       return;
     }
 
-    state.player.inventory.forEach(inv => {
+    const equipTypes = new Set(['weapon', 'armor', 'head', 'shield', 'legs', 'back']);
+    const getItemCat = (def) => {
+      if (isBookItem(def)) return 'book';
+      if (def.type === 'consumable') return 'consumable';
+      if (equipTypes.has(def.type)) return 'equip';
+      return 'other';
+    };
+
+    let curCat = state.ui.itemsTab || 'all';
+    if (curCat !== 'all' && !state.player.inventory.some(inv => {
+      const d = itemsDb[inv.id];
+      return d && inv.qty > 0 && getItemCat(d) === curCat;
+    })) {
+      curCat = 'all';
+      state.ui.itemsTab = 'all';
+    }
+    const catBar = document.createElement('div');
+    catBar.className = 'subcmd-toolbar';
+    const catTabs = document.createElement('div');
+    catTabs.className = 'subcmd-tabs';
+    [
+      { id: 'all',        label: 'すべて' },
+      { id: 'consumable', label: '回復・消耗' },
+      { id: 'book',       label: '📖 魔導書・本' },
+      { id: 'equip',      label: '⚔ 装備' }
+    ].forEach(cd => {
+      const cnt = state.player.inventory.filter(inv => {
+        const d = itemsDb[inv.id];
+        return d && inv.qty > 0 && (cd.id === 'all' || getItemCat(d) === cd.id);
+      }).length;
+      if (cd.id !== 'all' && cnt === 0) return;
+      const b = document.createElement('button');
+      b.className = `subcmd-tab ${curCat === cd.id ? 'active' : ''}`;
+      b.textContent = `${cd.label}(${cnt})`;
+      b.onclick = () => { state.ui.itemsTab = cd.id; renderItemsModal(); };
+      catTabs.appendChild(b);
+    });
+    catBar.appendChild(catTabs);
+    wrap.appendChild(catBar);
+
+    const listBox = document.createElement('div');
+    listBox.className = 'scroll-list-box';
+    const filtered = state.player.inventory.filter(inv => {
+      const d = itemsDb[inv.id];
+      return d && inv.qty > 0 && (curCat === 'all' || getItemCat(d) === curCat);
+    });
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:8px;';
+      empty.textContent = 'このカテゴリにアイテムはありません';
+      listBox.appendChild(empty);
+      wrap.appendChild(listBox);
+      return;
+    }
+
+    filtered.forEach(inv => {
       const def = itemsDb[inv.id];
       if (!def) return;
       const row = document.createElement('div');
       row.className = 'list-item';
-      row.innerHTML = `<span><strong>${def.name}</strong> ×${inv.qty} <span style="color:#94a3b8;">(${def.type})</span></span>`;
+
+      const bookFlag = isBookItem(def);
+      const taughtSk = bookFlag && def.teachesSkill ? skillsDb[def.teachesSkill] : null;
+      const subText = bookFlag && taughtSk
+        ? `<div style="font-size:10.5px;color:#7dd3fc;">習得: ${taughtSk.name} (MP${taughtSk.mpCost || 0})${def.consumeOnRead === false ? '' : ' ・ 1回限り'}</div>`
+        : `<span style="color:#94a3b8;font-size:11px;"> (${def.type})</span>`;
+
+      row.innerHTML = `<div style="min-width:0;"><strong>${def.name}</strong> ×${inv.qty}${subText}</div>`;
       const acts = document.createElement('div');
       acts.className = 'list-item-actions';
 
-      if (def.type === 'consumable') {
+      if (bookFlag && def.teachesSkill) {
+        const alreadyKnown = Boolean(target && target.skills.includes(def.teachesSkill));
+        const readBtn = document.createElement('button');
+        readBtn.className = alreadyKnown ? 'close-btn' : 'action-btn primary';
+        readBtn.style.padding = '4px 10px';
+        readBtn.textContent = alreadyKnown ? '習得済' : '📖 よむ';
+        readBtn.disabled = alreadyKnown || !taughtSk;
+        readBtn.onclick = () => {
+          if (!target || !taughtSk) return;
+          if (target.skills.includes(def.teachesSkill)) {
+            showToast(`${target.name}はすでに「${taughtSk.name}」を覚えている`);
+            return;
+          }
+          if (def.consumeOnRead !== false && !removeItem(inv.id, 1)) return;
+          learnSkillForActor(target, def.teachesSkill, 0);
+          audio.playSe('se_magic');
+          showToast(`📖 ${target.name}は「${taughtSk.name}」を覚えた！（習熟Lv.1）`);
+          updateHud();
+          renderItemsModal();
+        };
+        acts.appendChild(readBtn);
+      } else if (def.type === 'consumable') {
         const useBtn = document.createElement('button');
         useBtn.className = 'choice-btn'; useBtn.style.padding = '4px 10px'; useBtn.textContent = 'つかう';
         useBtn.onclick = () => {
@@ -2714,7 +3154,7 @@
           updateHud(); renderItemsModal();
         };
         acts.appendChild(useBtn);
-      } else if (['weapon', 'armor', 'head', 'shield', 'legs', 'back'].includes(def.type)) {
+      } else if (equipTypes.has(def.type)) {
         const eqBtn = document.createElement('button');
         eqBtn.className = 'action-btn primary'; eqBtn.style.padding = '4px 10px'; eqBtn.textContent = '装備';
         eqBtn.onclick = () => {
@@ -2726,8 +3166,9 @@
         acts.appendChild(eqBtn);
       }
       row.appendChild(acts);
-      wrap.appendChild(row);
+      listBox.appendChild(row);
     });
+    wrap.appendChild(listBox);
   }
 
   function renderPartyModal() {
@@ -2915,6 +3356,9 @@
         maxHp: heroTpl.stats?.maxHp ?? heroTpl.stats?.hp ?? 100,
         mp: heroTpl.stats?.mp ?? 30,
         maxMp: heroTpl.stats?.maxMp ?? heroTpl.stats?.mp ?? 30,
+        skills: deepClone(heroTpl.skills || []),
+        skillMastery: deepClone(heroTpl.skillMastery || {}),
+        skillObserve: deepClone(heroTpl.skillObserve || {}),
         statuses: []
       };
 
@@ -3286,23 +3730,108 @@
     document.getElementById('cmd-scout').onclick = () => performBattleAction('scout');
     document.getElementById('cmd-run').onclick = () => performBattleAction('run');
 
-    document.getElementById('cmd-magic').onclick = () => {
+    const renderBattleMagicSubcmds = () => {
       const actor = state.player.party[state.battle.actorIdx] || state.player.party[0];
       const sub = document.getElementById('battle-subcmds');
-      if (sub.classList.contains('show') && sub.dataset.kind === 'magic') { sub.classList.remove('show'); return; }
-      sub.innerHTML = ''; sub.dataset.kind = 'magic';
+      if (!actor || !sub) return;
+      ensureActorSkillMeta(actor);
+      sub.innerHTML = '';
+      sub.dataset.kind = 'magic';
+
       const skillsDb = state.game?.databases?.skills || {};
-      (actor.skills || []).forEach(skId => {
+      const validIds = actor.skills.filter(id => skillsDb[id]);
+      if (validIds.length === 0) {
+        sub.classList.remove('show');
+        addBattleLog(`${actor.name}は使える魔法・スキルがありません（魔導書か仲間の見取りで習得できます）`);
+        return;
+      }
+
+      const catDefs = [
+        { id: 'all',    label: 'すべて' },
+        { id: 'attack', label: '攻撃' },
+        { id: 'heal',   label: '回復' },
+        { id: 'skill',  label: '特技' }
+      ];
+      const nonEmptyCats = catDefs.filter(cd =>
+        cd.id !== 'all' && validIds.some(id => classifySkillCategory(skillsDb[id]) === cd.id)
+      );
+      if (state.ui.battleSkillCat !== 'all' && !nonEmptyCats.some(c => c.id === state.ui.battleSkillCat)) {
+        state.ui.battleSkillCat = 'all';
+      }
+
+      const toolbar = document.createElement('div');
+      toolbar.className = 'subcmd-toolbar';
+      const tabWrap = document.createElement('div');
+      tabWrap.className = 'subcmd-tabs';
+
+      if (nonEmptyCats.length > 1) {
+        [catDefs[0], ...nonEmptyCats].forEach(cd => {
+          const cnt = cd.id === 'all' ? validIds.length : validIds.filter(id => classifySkillCategory(skillsDb[id]) === cd.id).length;
+          const b = document.createElement('button');
+          b.className = `subcmd-tab ${state.ui.battleSkillCat === cd.id ? 'active' : ''}`;
+          b.textContent = `${cd.label}(${cnt})`;
+          b.onclick = () => { state.ui.battleSkillCat = cd.id; renderBattleMagicSubcmds(); };
+          tabWrap.appendChild(b);
+        });
+      } else {
+        const lbl = document.createElement('span');
+        lbl.style.cssText = 'font-size:11px;color:#94a3b8;font-weight:700;';
+        lbl.textContent = `習得スキル (${validIds.length})`;
+        tabWrap.appendChild(lbl);
+      }
+      toolbar.appendChild(tabWrap);
+
+      if (validIds.length > 1) {
+        const sortBtn = document.createElement('button');
+        sortBtn.className = 'subcmd-sort';
+        sortBtn.textContent = state.ui.battleSkillSort === 'mastery' ? '順: 習熟Lv↓' : '順: 習得順';
+        sortBtn.onclick = () => {
+          state.ui.battleSkillSort = state.ui.battleSkillSort === 'mastery' ? 'order' : 'mastery';
+          renderBattleMagicSubcmds();
+        };
+        toolbar.appendChild(sortBtn);
+      }
+      sub.appendChild(toolbar);
+
+      let list = validIds.filter(id => state.ui.battleSkillCat === 'all' || classifySkillCategory(skillsDb[id]) === state.ui.battleSkillCat);
+      if (state.ui.battleSkillSort === 'mastery') {
+        list = [...list].sort((a, b) => getSkillMasteryInfo(actor, b).uses - getSkillMasteryInfo(actor, a).uses);
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'subcmd-grid';
+      list.forEach(skId => {
         const sk = skillsDb[skId];
-        if (!sk) return;
+        const info = getSkillMasteryInfo(actor, skId);
+        const mpCost = Number(sk.mpCost) || 0;
+        const canAfford = actor.mp >= mpCost;
+        const lvColor = getMasteryBadgeColor(info.lv);
+
         const b = document.createElement('button');
-        b.className = 'choice-btn';
-        b.textContent = `${sk.name} (MP${sk.mpCost || 0})`;
+        b.className = 'skill-cmd-btn';
+        b.disabled = !canAfford;
+        b.title = `習熟Lv.${info.lv}（威力${info.percent}%）${info.isMax ? ' ★極意' : ` / 次Lvまであと${info.remaining}回`}`;
+        b.innerHTML = `
+          <div class="skill-cmd-top">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sk.name}</span>
+            <span class="skill-tag">${getSkillTargetShort(sk)}</span>
+          </div>
+          <div class="skill-cmd-meta">
+            <span class="skill-lv-badge" style="color:${lvColor};">Lv.${info.lv}${info.isMax ? '★' : ''} (${info.percent}%)</span>
+            <span style="color:${canAfford ? '#38bdf8' : '#f87171'};font-weight:700;">MP${mpCost}</span>
+          </div>
+        `;
         b.onclick = () => performBattleAction('skill', skId);
-        sub.appendChild(b);
+        grid.appendChild(b);
       });
-      if (sub.children.length === 0) addBattleLog('使える魔法・スキルがありません');
-      else sub.classList.add('show');
+      sub.appendChild(grid);
+      sub.classList.add('show');
+    };
+
+    document.getElementById('cmd-magic').onclick = () => {
+      const sub = document.getElementById('battle-subcmds');
+      if (sub.classList.contains('show') && sub.dataset.kind === 'magic') { sub.classList.remove('show'); return; }
+      renderBattleMagicSubcmds();
     };
 
     document.getElementById('cmd-item').onclick = () => {
@@ -3310,17 +3839,27 @@
       if (sub.classList.contains('show') && sub.dataset.kind === 'item') { sub.classList.remove('show'); return; }
       sub.innerHTML = ''; sub.dataset.kind = 'item';
       const itemsDb = state.game?.databases?.items || {};
-      state.player.inventory.forEach(inv => {
+      const consumables = state.player.inventory.filter(inv => {
         const it = itemsDb[inv.id];
-        if (!it || it.type !== 'consumable' || inv.qty <= 0) return;
-        const b = document.createElement('button');
-        b.className = 'choice-btn';
-        b.textContent = `${it.name} (×${inv.qty})`;
-        b.onclick = () => performBattleAction('item', inv.id);
-        sub.appendChild(b);
+        return it && it.type === 'consumable' && !isBookItem(it) && inv.qty > 0;
       });
-      if (sub.children.length === 0) addBattleLog('使えるどうぐがありません');
-      else sub.classList.add('show');
+      if (consumables.length === 0) { addBattleLog('使えるどうぐがありません'); return; }
+
+      const grid = document.createElement('div');
+      grid.className = 'subcmd-grid';
+      consumables.forEach(inv => {
+        const it = itemsDb[inv.id];
+        const b = document.createElement('button');
+        b.className = 'skill-cmd-btn';
+        b.innerHTML = `
+          <div class="skill-cmd-top"><span>${it.name}</span><span class="skill-tag">×${inv.qty}</span></div>
+          <div class="skill-cmd-meta"><span>${it.healHp ? `HP+${it.healHp}` : ''}${it.cureStatuses ? ' 状態回復' : ''}</span></div>
+        `;
+        b.onclick = () => performBattleAction('item', inv.id);
+        grid.appendChild(b);
+      });
+      sub.appendChild(grid);
+      sub.classList.add('show');
     };
 
     document.getElementById('battleStageCanvas').onclick = (e) => {
@@ -3353,6 +3892,7 @@
 
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('DOMContentLoaded', async () => {
+    injectV16Styles();
     resizeCanvas();
     initAdSlots();
     bindEvents();
