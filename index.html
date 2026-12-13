@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Open JSON RPG Engine</title>
+  <link rel="stylesheet" href="./css/engine.css" />
+</head>
+<body>
+  <div id="appShell">
+    <!-- Top Header -->
+    <header id="topHeader">
+      <div class="brand-group">
+        <span class="brand-logo">⚔️</span>
+        <div>
+          <div id="engineTitle" class="brand-title">Open JSON RPG Engine</div>
+          <div id="gameSubtitle" class="brand-sub">JSON読み込み型 Web RPG プラットフォーム</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-launcher" class="hdr-btn gold">📂 JSON読込・切替</button>
+        <button id="btn-profile" class="hdr-btn cyan">👤 キャラ引継ぎ</button>
+        <button id="btn-lang" class="hdr-btn">🌐 EN</button>
+        <button id="btn-sound" class="hdr-btn">🔊 音: ON</button>
+        <button id="btn-debug" class="hdr-btn purple">🔧 デバッグ [D]</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace (Game Stage + PC Affiliate Sidebar) -->
+    <div id="workspaceGrid">
+      <main id="stageColumn">
+        <div id="gameContainer">
+          <canvas id="gameCanvas"></canvas>
+
+          <!-- HUD Top Left -->
+          <div id="hud-top-left" class="rpg-box">
+            <div class="hud-row">
+              <span id="hud-loc" class="hud-title">マップ読込中…</span>
+              <span id="hud-pos" class="hud-muted">(0, 0)</span>
+            </div>
+            <div class="hud-row">
+              <span class="lbl-hp">HP</span>
+              <div class="bar-wrap"><div id="bar-hp" class="bar-fill bar-hp" style="width:100%;"></div></div>
+              <span id="txt-hp" class="hud-val">100/100</span>
+            </div>
+            <div class="hud-row">
+              <span class="lbl-mp">MP</span>
+              <div class="bar-wrap"><div id="bar-mp" class="bar-fill bar-mp" style="width:100%;"></div></div>
+              <span id="txt-mp" class="hud-val">40/40</span>
+            </div>
+            <div class="hud-row hud-meta-row">
+              <span id="txt-money" class="hud-gold">120 G</span>
+              <span id="txt-sp" class="hud-sp">SP:10</span>
+            </div>
+            <div id="txt-objective" class="hud-sub"></div>
+            <div id="txt-party-mini" class="hud-sub hud-party"></div>
+          </div>
+
+          <!-- HUD Bottom Right -->
+          <div id="hud-bottom-right">
+            <button id="btn-dpad" class="action-btn">十字キー</button>
+            <button id="btn-warp" class="action-btn">転送 [T]</button>
+            <button id="btn-interact" class="action-btn orange">しらべる [Enter]</button>
+            <button id="btn-menu" class="action-btn primary">メニュー [M]</button>
+          </div>
+
+          <!-- Virtual D-Pad -->
+          <div id="dpad" aria-label="仮想十字キー">
+            <div></div><button class="dpad-btn" data-dir="up">▲</button><div></div>
+            <button class="dpad-btn" data-dir="left">◀</button><div></div><button class="dpad-btn" data-dir="right">▶</button>
+            <div></div><button class="dpad-btn" data-dir="down">▼</button><div></div>
+          </div>
+
+          <!-- Toast -->
+          <div id="toast"></div>
+
+          <!-- Dialog Box with Upper-Body Bust Portraits (Left / Right) -->
+          <div id="dialog-layer">
+            <div id="dialog-portraits">
+              <div id="portrait-left" class="portrait-slot left"></div>
+              <div id="portrait-right" class="portrait-slot right"></div>
+            </div>
+            <div id="dialog-box" class="rpg-box">
+              <div id="dialog-speaker"></div>
+              <div id="dialog-text"></div>
+              <div id="dialog-choices"></div>
+              <div id="dialog-hint">[Enter / Space / クリックで進む]</div>
+            </div>
+          </div>
+
+          <!-- JSON Launcher Modal -->
+          <div id="modal-launcher" class="modal-backdrop">
+            <div class="rpg-box sub-modal launcher-modal">
+              <div class="modal-head">
+                <h3>📂 JSON RPG ランチャー</h3>
+                <button class="close-btn" data-close>とじる [Esc]</button>
+              </div>
+              <p class="modal-desc">
+                AIに生成させたストーリーJSONを貼り付けるか、ファイルを選択してすぐにRPGを遊べます。
+              </p>
+              <label class="carry-toggle-bar">
+                <input type="checkbox" id="chk-carry-profile" />
+                <span><strong>✨ 現在の主人公・仲間・装備を引き継いで別ゲームを開始する</strong>（フラグやマップ進行はリセット）</span>
+              </label>
+              <div class="launcher-quick-row">
+                <button id="btn-load-default" class="action-btn primary">▶ デフォルトRPGを起動</button>
+                <button id="btn-open-json-file" class="action-btn">📁 JSONファイルを選択</button>
+                <button id="btn-copy-ai-prompt" class="action-btn orange">🤖 AI作成プロンプトをコピー</button>
+                <input type="file" id="input-json-file" accept=".json,application/json" style="display:none;" />
+              </div>
+              <div id="drop-zone" class="drop-zone">ここに .json ファイルをドラッグ＆ドロップ</div>
+              <label for="json-paste-area" class="field-label">JSONテキストを直接貼り付けて実行：</label>
+              <textarea id="json-paste-area" class="json-textarea" placeholder='{"engineVersion":"1.5.0", ...}'></textarea>
+              <div class="launcher-url-row">
+                <input id="json-url-input" type="url" class="url-input" placeholder="外部JSONのURL (例: https://raw.githubusercontent.com/.../game.json)" />
+                <button id="btn-load-url" class="action-btn">URLから読込</button>
+              </div>
+              <div id="launcher-error" class="error-banner"></div>
+              <div class="modal-foot">
+                <button id="btn-run-pasted-json" class="action-btn primary">🚀 貼り付けたJSONでゲーム開始</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Adventurer Profile Export / Import Modal -->
+          <div id="modal-profile" class="modal-backdrop">
+            <div class="rpg-box sub-modal profile-modal">
+              <div class="modal-head">
+                <h3>👤 冒険者パスポート（キャラ・仲間・装備の引継ぎ）</h3>
+                <button class="close-btn" data-close>とじる [Esc]</button>
+              </div>
+              <p class="modal-desc">
+                育てた主人公・仲間・装備・スキル・見た目だけをJSONとして書き出し、別のストーリーJSONゲームへ持ち込めます。（別ゲームに無い装備やスキル定義も自動同梱されます）
+              </p>
+              <div id="profile-summary" class="profile-summary-card"></div>
+
+              <div class="profile-section">
+                <h4>1. 現在のパーティをエクスポート（書き出し）</h4>
+                <div class="launcher-quick-row">
+                  <button id="btn-profile-download" class="action-btn primary">💾 プロフィールJSON保存 (.json)</button>
+                  <button id="btn-profile-copy" class="action-btn">📋 JSONをコピー</button>
+                  <button id="btn-profile-preview" class="action-btn">👁️ 下の欄にJSONを表示</button>
+                </div>
+              </div>
+
+              <div class="profile-section">
+                <h4>2. 他のゲームからインポート（読み込み・合流）</h4>
+                <div class="profile-check-grid">
+                  <label><input type="checkbox" id="imp-opt-hero" checked /> 主人公（ステータス・見た目・スキル）</label>
+                  <label><input type="checkbox" id="imp-opt-party" checked /> 仲間・待機メンバー</label>
+                  <label><input type="checkbox" id="imp-opt-items" checked /> 装備・所持アイテム（未定義装備も自動追加）</label>
+                  <label><input type="checkbox" id="imp-opt-gold" checked /> 所持金・SP</label>
+                </div>
+                <div class="launcher-quick-row">
+                  <button id="btn-profile-file" class="action-btn">📁 プロフィールJSONを選択</button>
+                  <input type="file" id="input-profile-file" accept=".json,application/json" style="display:none;" />
+                </div>
+                <div id="profile-drop-zone" class="drop-zone">ここに冒険者プロフィール .json をドラッグ＆ドロップ</div>
+                <textarea id="profile-json-area" class="json-textarea" placeholder='{"schema":"open_json_rpg_profile_v1", ...}'></textarea>
+                <div id="profile-error" class="error-banner"></div>
+                <div class="modal-foot">
+                  <button id="btn-profile-apply" class="action-btn orange">✨ このプロフィールを現在のゲームへ反映</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Main Menu Modal -->
+          <div id="modal-menu" class="modal-backdrop">
+            <div class="rpg-box sub-modal">
+              <div class="modal-head">
+                <h3>冒険メニュー</h3>
+                <button class="close-btn" data-close>とじる [Esc]</button>
+              </div>
+              <div class="menu-grid">
+                <button class="menu-card" id="open-status">
+                  <strong>つよさ・装備</strong>
+                  <span>装備変更（見た目連動）・SP成長</span>
+                </button>
+                <button class="menu-card" id="open-items">
+                  <strong>どうぐ・回復</strong>
+                  <span>所持アイテムの使用・確認</span>
+                </button>
+                <button class="menu-card" id="open-party">
+                  <strong>なかま編成</strong>
+                  <span>最大4人パーティ・待機メンバー</span>
+                </button>
+                <button class="menu-card" id="open-warp">
+                  <strong>転送ポイント [T]</strong>
+                  <span>解放済みの転送石へファストトラベル</span>
+                </button>
+                <button class="menu-card" id="open-profile">
+                  <strong>👤 キャラ引継ぎ（別ゲーム連携）</strong>
+                  <span>ステータス・仲間・装備のJSON入出力</span>
+                </button>
+                <button class="menu-card" id="btn-save">
+                  <strong>セーブする</strong>
+                  <span>現在の進行・フラグをブラウザへ保存</span>
+                </button>
+                <button class="menu-card" id="btn-load">
+                  <strong>ロードする</strong>
+                  <span>保存した冒険データを復元</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Status & Equipment Modal -->
+          <div id="modal-status" class="modal-backdrop">
+            <div class="rpg-box sub-modal">
+              <div class="modal-head">
+                <h3>つよさ・装備（ペーパードール連動）</h3>
+                <button class="close-btn" data-close>もどる [Esc]</button>
+              </div>
+              <div id="status-content"></div>
+            </div>
+          </div>
+
+          <!-- Inventory Modal -->
+          <div id="modal-items" class="modal-backdrop">
+            <div class="rpg-box sub-modal">
+              <div class="modal-head">
+                <h3>どうぐ一覧</h3>
+                <button class="close-btn" data-close>もどる [Esc]</button>
+              </div>
+              <div id="items-content"></div>
+            </div>
+          </div>
+
+          <!-- Party Modal -->
+          <div id="modal-party" class="modal-backdrop">
+            <div class="rpg-box sub-modal">
+              <div class="modal-head">
+                <h3>なかま編成（最大4人）</h3>
+                <button class="close-btn" data-close>もどる [Esc]</button>
+              </div>
+              <div id="party-content"></div>
+            </div>
+          </div>
+
+          <!-- Waypoint / Fast Travel Modal -->
+          <div id="modal-warp" class="modal-backdrop">
+            <div class="rpg-box sub-modal">
+              <div class="modal-head">
+                <h3>転送ポイント（ファストトラベル）</h3>
+                <button class="close-btn" data-close>とじる [Esc]</button>
+              </div>
+              <div id="warp-list"></div>
+            </div>
+          </div>
+
+          <!-- Debug & Flags Inspector Modal -->
+          <div id="modal-debug" class="modal-backdrop">
+            <div class="rpg-box sub-modal">
+              <div class="modal-head">
+                <h3>デバッグ・フラグ / 変数インスペクタ</h3>
+                <button class="close-btn" data-close>とじる [Esc]</button>
+              </div>
+              <div id="debug-info" class="debug-info"></div>
+              <div id="debug-flags-panel" class="dbg-sec"></div>
+              <div class="dbg-row">
+                <button id="dbg-test-battle" class="action-btn orange">⚔️ テストバトル開始</button>
+                <button id="dbg-heal-all" class="action-btn primary">✨ 全回復</button>
+                <button id="dbg-add-gold" class="action-btn">💰 +500G</button>
+                <button id="dbg-export-json" class="action-btn">💾 現在JSONを書き出し</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Battle Modal -->
+          <div id="modal-battle" class="modal-backdrop">
+            <div class="rpg-box sub-modal battle-modal">
+              <div class="modal-head">
+                <h3 id="battle-title">魔物があらわれた！</h3>
+                <span id="battle-status-hint" class="hud-muted">JRPG Battle</span>
+              </div>
+              <div id="battleStageWrap">
+                <canvas id="battleStageCanvas" width="580" height="164"></canvas>
+              </div>
+              <div id="battle-enemies-bar" class="battle-enemies-bar"></div>
+              <div id="battle-party-bar" class="battle-party-bar"></div>
+              <div id="battle-log" class="battle-log"></div>
+              <div id="battle-subcmds"></div>
+              <div class="battle-cmds">
+                <button class="cmd-btn attack" id="cmd-attack">こうげき</button>
+                <button class="cmd-btn magic" id="cmd-magic">まほう</button>
+                <button class="cmd-btn" id="cmd-defend">ぼうぎょ</button>
+                <button class="cmd-btn" id="cmd-item">どうぐ</button>
+                <button class="cmd-btn scout" id="cmd-scout">スカウト</button>
+                <button class="cmd-btn" id="cmd-run">にげる</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PC Footer Affiliate Banner (728x90) -->
+        <div id="ad-slot-footer" class="ad-slot ad-footer" data-ad-slot="footerBanner"></div>
+      </main>
+
+      <!-- PC Right Sidebar (Affiliate Slots + Quick Guide) -->
+      <aside id="sideColumn">
+        <div id="ad-slot-side-1" class="ad-slot ad-rect" data-ad-slot="sideTop"></div>
+
+        <section class="side-card">
+          <h4>操作ガイド</h4>
+          <ul class="guide-list">
+            <li><strong>移動:</strong> 矢印キー / WASD / 十字キー</li>
+            <li><strong>会話・調査:</strong> Enter / Space</li>
+            <li><strong>メニュー:</strong> M キー</li>
+            <li><strong>転送ポイント:</strong> T キー</li>
+            <li><strong>キャラ引継ぎ:</strong> P キー</li>
+            <li><strong>デバッグ:</strong> D キー</li>
+          </ul>
+          <div class="side-btn-stack">
+            <button id="btn-side-launcher" class="action-btn primary full-btn">📂 自分のJSONを読み込む</button>
+            <button id="btn-side-profile" class="action-btn full-btn">👤 キャラ・仲間を引継ぎ</button>
+          </div>
+        </section>
+
+        <div id="ad-slot-side-2" class="ad-slot ad-rect" data-ad-slot="sideBottom"></div>
+      </aside>
+    </div>
+
+    <!-- Mobile Fixed Bottom Affiliate Slot (320x50) -->
+    <div id="ad-slot-mobile" class="ad-slot ad-mobile" data-ad-slot="mobileBottom"></div>
+  </div>
+
+  <!-- Engine Scripts -->
+  <script src="./config/ads.js"></script>
+  <script src="./js/battleRenderer.js"></script>
+  <script src="./js/engineCore.js"></script>
+</body>
+</html>

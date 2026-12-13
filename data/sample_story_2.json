@@ -1,0 +1,944 @@
+{
+  "engineVersion": "1.5.0",
+  "meta": {
+    "title": "古代遺跡と封印の騎士（サンプル第2弾・3階層ダンジョン）",
+    "subtitle": "キャラ引継ぎ ＆ 無限ネスト階層 検証シナリオ",
+    "author": "RPGEngine Sample",
+    "assetBaseUrl": "./assets/",
+    "portraitFallbackToSprite": true,
+    "allowProfileImport": true
+  },
+  "assets": {
+    "tilesets": {
+      "overworld": {
+        "url": "tiles/overworld_48.png",
+        "tileSize": 48,
+        "cols": 4
+      },
+      "town": {
+        "url": "tiles/town_48.png",
+        "tileSize": 48,
+        "cols": 4
+      }
+    },
+    "paperdoll": {
+      "body_human_m": "paperdoll/body_human_m.png",
+      "body_human_f": "paperdoll/body_human_f.png",
+      "armor_traveler": "paperdoll/armor_traveler.png",
+      "armor_knight": "paperdoll/armor_knight.png",
+      "head_helm": "paperdoll/head_helm.png",
+      "weapon_sword": "paperdoll/weapon_sword.png"
+    },
+    "portraits": {
+      "guild_master_sheet": {
+        "url": "portraits/guild_master_sheet.png",
+        "cols": 2,
+        "rows": 1,
+        "pixelArt": false,
+        "expressions": {
+          "normal": [
+            0,
+            0
+          ],
+          "smile": [
+            1,
+            0
+          ]
+        }
+      },
+      "hero_bust": {
+        "url": "portraits/hero_bust.png",
+        "pixelArt": false
+      },
+      "guard_bust": {
+        "url": "portraits/guard_bust.png",
+        "pixelArt": false
+      }
+    },
+    "effects": {
+      "fx_fire": {
+        "url": "effects/fx_fire.gif",
+        "durationMs": 720,
+        "sizePx": 116,
+        "blend": "normal"
+      },
+      "fx_heal": {
+        "url": "effects/fx_heal.gif",
+        "durationMs": 720,
+        "sizePx": 116,
+        "blend": "normal"
+      }
+    },
+    "audio": {
+      "bgm_town": "audio/bgm_town.wav",
+      "bgm_field": "audio/bgm_field.wav",
+      "bgm_battle": "audio/bgm_battle.wav",
+      "se_attack": "audio/se_attack.wav",
+      "se_magic": "audio/se_magic.wav",
+      "se_skill": "audio/se_skill.wav"
+    }
+  },
+  "databases": {
+    "statuses": {
+      "poison": {
+        "name": "毒",
+        "icon": "☠",
+        "color": "#a855f7",
+        "turnDamagePercent": 0.12,
+        "defaultDuration": 3
+      },
+      "paralysis": {
+        "name": "麻痺",
+        "icon": "⚡",
+        "color": "#eab308",
+        "skipTurnChance": 0.5,
+        "defaultDuration": 2
+      }
+    },
+    "items": {
+      "bronze_blade": {
+        "name": "青銅の剣",
+        "type": "weapon",
+        "price": 90,
+        "stats": {
+          "atk": 14
+        },
+        "layerSprite": "weapon_sword"
+      },
+      "ruin_greatsword": {
+        "name": "遺跡の聖剣",
+        "type": "weapon",
+        "price": 450,
+        "stats": {
+          "atk": 28,
+          "matk": 6
+        },
+        "layerSprite": "weapon_sword"
+      },
+      "traveler_clothes": {
+        "name": "旅人の服",
+        "type": "armor",
+        "price": 50,
+        "stats": {
+          "def": 5
+        },
+        "layerSprite": "armor_traveler"
+      },
+      "guardian_mail": {
+        "name": "守護騎士の鎧",
+        "type": "armor",
+        "price": 260,
+        "stats": {
+          "def": 18
+        },
+        "layerSprite": "armor_knight"
+      },
+      "guardian_helm": {
+        "name": "守護騎士の兜",
+        "type": "head",
+        "price": 180,
+        "stats": {
+          "def": 9
+        },
+        "layerSprite": "head_helm"
+      },
+      "potion": {
+        "name": "ポーション",
+        "type": "consumable",
+        "price": 30,
+        "healHp": 50
+      },
+      "panacea": {
+        "name": "万能薬",
+        "type": "consumable",
+        "price": 45,
+        "healHp": 30,
+        "cureStatuses": [
+          "poison",
+          "paralysis"
+        ]
+      },
+      "ruin_key": {
+        "name": "封印の鍵",
+        "type": "key",
+        "price": 0
+      }
+    },
+    "skills": {
+      "flame_burst": {
+        "name": "フレイムバースト",
+        "category": "magic",
+        "mpCost": 9,
+        "target": "enemyAll",
+        "effectType": "damage",
+        "power": 26,
+        "scaling": {
+          "matk": 1.1
+        },
+        "effectGif": "fx_fire",
+        "magicCircle": {
+          "colorMain": "#f97316",
+          "colorSub": "#fde047"
+        },
+        "se": "se_magic"
+      },
+      "heal_wave": {
+        "name": "ヒールウェーブ",
+        "category": "magic",
+        "mpCost": 8,
+        "target": "allyAll",
+        "effectType": "heal",
+        "power": 48,
+        "scaling": {
+          "matk": 0.9
+        },
+        "cureStatuses": [
+          "poison",
+          "paralysis"
+        ],
+        "effectGif": "fx_heal",
+        "magicCircle": {
+          "colorMain": "#4ade80",
+          "colorSub": "#fef08a"
+        },
+        "se": "se_magic"
+      },
+      "thunder_bind": {
+        "name": "雷縛の剣",
+        "category": "skill",
+        "mpCost": 6,
+        "target": "enemySingle",
+        "effectType": "damage",
+        "power": 18,
+        "scaling": {
+          "atk": 0.5
+        },
+        "applyStatus": {
+          "id": "paralysis",
+          "chance": 0.55,
+          "duration": 2
+        },
+        "se": "se_skill"
+      }
+    },
+    "enemies": {
+      "cave_slime": {
+        "name": "洞窟スライム",
+        "renderType": "sprite",
+        "sprite": {
+          "url": "monsters/slime.png"
+        },
+        "stats": {
+          "hp": 45,
+          "atk": 13,
+          "def": 5,
+          "spd": 9
+        },
+        "rewardGold": 35,
+        "rewardSp": 4,
+        "scoutable": true
+      },
+      "ruin_goblin": {
+        "name": "遺跡ゴブリン",
+        "renderType": "sprite",
+        "sprite": {
+          "url": "monsters/goblin.png"
+        },
+        "stats": {
+          "hp": 64,
+          "atk": 17,
+          "def": 7,
+          "spd": 11
+        },
+        "skills": [
+          "thunder_bind"
+        ],
+        "rewardGold": 58,
+        "rewardSp": 6,
+        "scoutable": true
+      },
+      "sealed_lord": {
+        "name": "封印の黒騎士",
+        "renderType": "paperdoll",
+        "appearance": {
+          "body": "body_human_m",
+          "armor": "armor_knight",
+          "head": "head_helm",
+          "weapon": "weapon_sword"
+        },
+        "battleScale": 1.8,
+        "stats": {
+          "hp": 145,
+          "atk": 25,
+          "def": 13,
+          "spd": 12
+        },
+        "skills": [
+          "thunder_bind"
+        ],
+        "rewardGold": 400,
+        "rewardSp": 20,
+        "scoutable": false
+      }
+    },
+    "actors": {
+      "wanderer": {
+        "id": "wanderer",
+        "name": "旅の剣士",
+        "portrait": "hero_bust",
+        "appearance": {
+          "body": "body_human_m"
+        },
+        "stats": {
+          "hp": 110,
+          "maxHp": 110,
+          "mp": 45,
+          "maxMp": 45,
+          "atk": 14,
+          "def": 7,
+          "matk": 15,
+          "mdef": 9,
+          "spd": 11
+        },
+        "equipment": {
+          "weapon": "bronze_blade",
+          "armor": "traveler_clothes",
+          "head": null
+        },
+        "skills": [
+          "flame_burst",
+          "heal_wave"
+        ]
+      },
+      "ally_cleric": {
+        "id": "ally_cleric",
+        "name": "神官見習いセナ",
+        "portrait": "hero_bust",
+        "appearance": {
+          "body": "body_human_f",
+          "armor": "armor_traveler"
+        },
+        "stats": {
+          "hp": 92,
+          "maxHp": 92,
+          "mp": 55,
+          "maxMp": 55,
+          "atk": 11,
+          "def": 7,
+          "matk": 18,
+          "mdef": 12,
+          "spd": 11
+        },
+        "equipment": {
+          "armor": "traveler_clothes"
+        },
+        "skills": [
+          "heal_wave",
+          "flame_burst"
+        ]
+      }
+    }
+  },
+  "player": {
+    "actorId": "wanderer",
+    "startMapId": "fort_outpost",
+    "startPos": {
+      "x": 6,
+      "y": 7
+    },
+    "initialGold": 180,
+    "initialSp": 12,
+    "initialInventory": [
+      {
+        "id": "potion",
+        "qty": 3
+      },
+      {
+        "id": "panacea",
+        "qty": 2
+      }
+    ],
+    "initialFlags": {
+      "ally_joined": false,
+      "ruin_cleared": false
+    },
+    "initialVars": {}
+  },
+  "worldTree": {
+    "id": "highland_field",
+    "name": "北方の高地",
+    "bgm": "bgm_field",
+    "battleBiome": "mountain",
+    "tileset": "overworld",
+    "tileLegend": {
+      ".": {
+        "tile": [
+          0,
+          0
+        ],
+        "passable": true,
+        "biome": "grass"
+      },
+      "~": {
+        "tile": [
+          1,
+          0
+        ],
+        "passable": false,
+        "biome": "sea"
+      },
+      "^": {
+        "tile": [
+          2,
+          0
+        ],
+        "passable": false,
+        "biome": "mountain"
+      },
+      "T": {
+        "tile": [
+          3,
+          0
+        ],
+        "passable": true,
+        "biome": "forest"
+      },
+      "=": {
+        "tile": [
+          0,
+          1
+        ],
+        "passable": true,
+        "biome": "grass"
+      }
+    },
+    "grid": [
+      "^^^^^^^^^^^^^^^",
+      "^TT...===...TT^",
+      "^T....===....T^",
+      "^.....===.....^",
+      "^..=========..^",
+      "^.....===.....^",
+      "^T....===....T^",
+      "^TT.........TT^",
+      "^^^^^^^^^^^^^^^"
+    ],
+    "encounters": {
+      "rate": 0.18,
+      "groups": [
+        {
+          "enemies": [
+            "cave_slime"
+          ],
+          "weight": 60
+        },
+        {
+          "enemies": [
+            "ruin_goblin"
+          ],
+          "weight": 40
+        }
+      ]
+    },
+    "waypoints": [
+      {
+        "id": "wp_highland",
+        "name": "北方の高地・石碑",
+        "x": 7,
+        "y": 4,
+        "tile": [
+          3,
+          1
+        ],
+        "unlockedByDefault": true
+      }
+    ],
+    "children": [
+      {
+        "entryOnParent": {
+          "x": 7,
+          "y": 6,
+          "tile": [
+            1,
+            1
+          ],
+          "label": "辺境の砦"
+        },
+        "returnToParent": {
+          "x": 7,
+          "y": 5,
+          "dir": "up"
+        },
+        "map": {
+          "id": "fort_outpost",
+          "name": "辺境の砦（1階層目）",
+          "bgm": "bgm_town",
+          "tileset": "town",
+          "spawnFromParent": {
+            "x": 6,
+            "y": 8,
+            "dir": "up"
+          },
+          "exitTiles": [
+            {
+              "x": 6,
+              "y": 9
+            }
+          ],
+          "tileLegend": {
+            "#": {
+              "tile": [
+                1,
+                0
+              ],
+              "passable": false
+            },
+            ".": {
+              "tile": [
+                0,
+                0
+              ],
+              "passable": true
+            },
+            "_": {
+              "tile": [
+                2,
+                0
+              ],
+              "passable": true
+            },
+            "E": {
+              "tile": [
+                0,
+                1
+              ],
+              "passable": true
+            }
+          },
+          "grid": [
+            "#############",
+            "#___.....___#",
+            "#___.....___#",
+            "#...........#",
+            "#...........#",
+            "#...........#",
+            "#...........#",
+            "#...........#",
+            "#.....E.....#",
+            "######E######"
+          ],
+          "waypoints": [
+            {
+              "id": "wp_fort",
+              "name": "辺境の砦・転送陣",
+              "x": 2,
+              "y": 7,
+              "tile": [
+                3,
+                1
+              ],
+              "unlockedByDefault": true
+            }
+          ],
+          "npcs": [
+            {
+              "id": "npc_commander",
+              "name": "砦の隊長",
+              "x": 6,
+              "y": 2,
+              "dir": "down",
+              "defaultState": {
+                "appearance": {
+                  "body": "body_human_m",
+                  "armor": "armor_knight",
+                  "head": "head_helm"
+                },
+                "portrait": "guard_bust"
+              },
+              "states": [
+                {
+                  "when": {
+                    "flags": {
+                      "ruin_cleared": true
+                    }
+                  },
+                  "events": [
+                    {
+                      "type": "dialog",
+                      "text": "封印の黒騎士を倒したのか！お前が持つ『遺跡の聖剣』は、冒険者パスポートで別の世界へも持っていけるぞ！"
+                    },
+                    {
+                      "type": "healAll"
+                    }
+                  ]
+                },
+                {
+                  "when": {},
+                  "events": [
+                    {
+                      "type": "dialog",
+                      "text": "ようこそ辺境の砦へ！ここは他の世界から来た冒険者も歓迎している（上部の「👤キャラ引継ぎ」で転生可能だ）。"
+                    },
+                    {
+                      "type": "dialog",
+                      "text": "北の遺跡（高地マップ北側）は2階層の地下迷宮になっている。まずは左の神官セナに声をかけていくといい！"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "npc_cleric_sena",
+              "name": "神官見習いセナ",
+              "x": 3,
+              "y": 4,
+              "dir": "right",
+              "defaultState": {
+                "appearance": {
+                  "body": "body_human_f",
+                  "armor": "armor_traveler"
+                },
+                "portrait": "hero_bust"
+              },
+              "states": [
+                {
+                  "when": {
+                    "flags": {
+                      "ally_joined": true
+                    }
+                  },
+                  "visible": false,
+                  "events": []
+                },
+                {
+                  "when": {},
+                  "events": [
+                    {
+                      "type": "dialog",
+                      "text": "北の古代遺跡へ行かれるのですか？回復魔法『ヒールウェーブ』が使えます。私も同行させてください！"
+                    },
+                    {
+                      "type": "choice",
+                      "options": [
+                        {
+                          "label": "セナを仲間に迎える",
+                          "events": [
+                            {
+                              "type": "recruit",
+                              "actorId": "ally_cleric"
+                            },
+                            {
+                              "type": "setFlag",
+                              "flag": "ally_joined",
+                              "value": true
+                            },
+                            {
+                              "type": "playSe",
+                              "se": "se_skill"
+                            },
+                            {
+                              "type": "dialog",
+                              "text": "ありがとうございます！一緒に遺跡の奥を目指しましょう！"
+                            }
+                          ]
+                        },
+                        {
+                          "label": "今は一人で大丈夫",
+                          "events": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "npc_merchant",
+              "name": "行商人バルド",
+              "x": 10,
+              "y": 4,
+              "dir": "left",
+              "defaultState": {
+                "appearance": {
+                  "body": "body_human_m",
+                  "armor": "armor_traveler"
+                },
+                "portrait": "guild_master_sheet",
+                "expression": "smile"
+              },
+              "events": [
+                {
+                  "type": "shop",
+                  "text": "遺跡に挑むなら装備と万能薬を揃えていきな！",
+                  "items": [
+                    "guardian_mail",
+                    "guardian_helm",
+                    "potion",
+                    "panacea"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "npc_innkeeper",
+              "name": "宿の主人",
+              "x": 10,
+              "y": 7,
+              "dir": "left",
+              "defaultState": {
+                "appearance": {
+                  "body": "body_human_m",
+                  "armor": "armor_traveler"
+                },
+                "portrait": "guild_master_sheet",
+                "expression": "normal"
+              },
+              "events": [
+                {
+                  "type": "inn",
+                  "cost": 25,
+                  "text": "一泊 25 G で休んでいくかい？"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "entryOnParent": {
+          "x": 7,
+          "y": 1,
+          "tile": [
+            2,
+            1
+          ],
+          "label": "古代遺跡 B1F"
+        },
+        "returnToParent": {
+          "x": 7,
+          "y": 2,
+          "dir": "down"
+        },
+        "map": {
+          "id": "ruins_b1",
+          "name": "古代遺跡 B1F（2階層目）",
+          "bgm": "bgm_field",
+          "battleBiome": "dungeon",
+          "tileset": "town",
+          "spawnFromParent": {
+            "x": 5,
+            "y": 7,
+            "dir": "up"
+          },
+          "exitTiles": [
+            {
+              "x": 5,
+              "y": 8
+            }
+          ],
+          "tileLegend": {
+            "#": {
+              "tile": [
+                1,
+                0
+              ],
+              "passable": false
+            },
+            ".": {
+              "tile": [
+                0,
+                0
+              ],
+              "passable": true
+            },
+            "E": {
+              "tile": [
+                0,
+                1
+              ],
+              "passable": true
+            }
+          },
+          "grid": [
+            "###########",
+            "#....#....#",
+            "#....#....#",
+            "#.........#",
+            "####...####",
+            "#.........#",
+            "#....#....#",
+            "#....E....#",
+            "#####E#####"
+          ],
+          "encounters": {
+            "rate": 0.2,
+            "groups": [
+              {
+                "enemies": [
+                  "cave_slime",
+                  "ruin_goblin"
+                ],
+                "weight": 60
+              },
+              {
+                "enemies": [
+                  "ruin_goblin",
+                  "ruin_goblin"
+                ],
+                "weight": 40
+              }
+            ]
+          },
+          "objects": [
+            {
+              "id": "ruin_b1_chest",
+              "type": "chest",
+              "x": 2,
+              "y": 2,
+              "tile": [
+                1,
+                1
+              ],
+              "passable": false,
+              "reward": {
+                "gold": 120,
+                "items": [
+                  {
+                    "id": "panacea",
+                    "qty": 2
+                  },
+                  {
+                    "id": "ruin_key",
+                    "qty": 1
+                  }
+                ]
+              }
+            }
+          ],
+          "children": [
+            {
+              "entryOnParent": {
+                "x": 8,
+                "y": 2,
+                "tile": [
+                  3,
+                  1
+                ],
+                "label": "封印の間 B2F"
+              },
+              "returnToParent": {
+                "x": 8,
+                "y": 3,
+                "dir": "down"
+              },
+              "map": {
+                "id": "ruins_b2",
+                "name": "封印の間 B2F（3階層目）",
+                "bgm": "bgm_battle",
+                "battleBiome": "dungeon",
+                "tileset": "town",
+                "spawnFromParent": {
+                  "x": 4,
+                  "y": 6,
+                  "dir": "up"
+                },
+                "exitTiles": [
+                  {
+                    "x": 4,
+                    "y": 7
+                  }
+                ],
+                "tileLegend": {
+                  "#": {
+                    "tile": [
+                      1,
+                      0
+                    ],
+                    "passable": false
+                  },
+                  ".": {
+                    "tile": [
+                      0,
+                      0
+                    ],
+                    "passable": true
+                  },
+                  "E": {
+                    "tile": [
+                      0,
+                      1
+                    ],
+                    "passable": true
+                  }
+                },
+                "grid": [
+                  "#########",
+                  "#.......#",
+                  "#.......#",
+                  "#.......#",
+                  "#.......#",
+                  "#.......#",
+                  "#...E...#",
+                  "####E####"
+                ],
+                "tileEvents": [
+                  {
+                    "id": "sealed_lord_boss",
+                    "x": 4,
+                    "y": 3,
+                    "trigger": "onStep",
+                    "once": true,
+                    "when": {
+                      "flags": {
+                        "ruin_cleared": false
+                      }
+                    },
+                    "events": [
+                      {
+                        "type": "dialog",
+                        "speaker": "封印の黒騎士",
+                        "portrait": "guard_bust",
+                        "portraitSide": "right",
+                        "text": "3階層の奥、封印の間へ辿り着くとは見事だ…！我が雷縛の剣を受けてみよ！"
+                      },
+                      {
+                        "type": "battle",
+                        "enemies": [
+                          "sealed_lord"
+                        ],
+                        "canEscape": false,
+                        "onWin": [
+                          {
+                            "type": "setFlag",
+                            "flag": "ruin_cleared",
+                            "value": true
+                          },
+                          {
+                            "type": "giveItem",
+                            "itemId": "ruin_greatsword",
+                            "qty": 1
+                          },
+                          {
+                            "type": "playSe",
+                            "se": "se_skill"
+                          },
+                          {
+                            "type": "dialog",
+                            "speaker": "封印の黒騎士",
+                            "portrait": "guard_bust",
+                            "portraitSide": "right",
+                            "text": "見事だ…『遺跡の聖剣』を授けよう。この剣を携え、新たな物語へ旅立つがいい！"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
