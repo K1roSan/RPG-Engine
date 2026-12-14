@@ -1,93 +1,56 @@
-# Open JSON RPG Engine (v1.5.0)
+# ⚔️ Open JSON RPG Engine (v1.7.3)
 
-**AIにストーリーJSONを書かせるだけで、誰でもブラウザで遊べるJSON完全駆動型 Web RPGエンジン**  
-*A fully JSON-driven, zero-dependency HTML5 Web RPG engine designed so anyone can generate playable RPG adventures with AI.*
-
----
-
-## 日本語ガイド (Japanese)
-
-### 主な特徴
-* **完全JSON駆動 ＆ `$ref` 外部ファイル参照**
-  * マップ・NPC・セリフ・アイテム・装備・スキル・魔法・敵・BGM/SE・魔法GIFをすべて外部JSONで定義できます。
-  * 1ファイル完結（AI生成向け）にも、`$ref` を使った大規模分割プロジェクトにも対応します。
-* **無限ネスト対応・階層マップツリー (`worldTree.children`)**
-  * フィールド → 街 → 民家 → 地下室 → 迷宮B1F → B2F… と、カッコの入れ子で何階層でも数珠つなぎに接続できます。
-  * 階層スタックを自動復元するため、深い階層へ直接ワープしても出口から正しく親マップへ戻れます。
-* **ペーパードール重ね着合成（64×64・4×4規格）＆ 着せ替え敵**
-  * 肌着素体＋服・鎧・兜・武器・盾・マントを透過PNGで重ね着表示します。装備変更と同時にマップ上・バトル上の見た目が変化します。
-  * 規格外のモンスターは単体スプライト、人型の敵は着せ替えペーパードールとして両方混在できます。
-* **上半身（バストアップ）立ち絵 2スロット会話**
-  * ダイアログボックス上端に接地する左右立ち絵・表情シート切替・掛け合い暗転演出に対応しています。
-* **フラグ／変数連動のイベント進行 ＆ 転送ポイント**
-  * フラグや討伐数（`{{vars.slime_kills}}` 等）に応じて、NPCのセリフ・表情・見た目やマップ上の柵・ワープ陣・イベント床（踏むとボス戦等）が動的に変化します。
-* **冒険者パスポート（別ゲーム間キャラ引継ぎ機能）**
-  * 育てた主人公・仲間・装備・スキル・見た目を独立したプロフィールJSON（`open_json_rpg_profile_v1`）としてエクスポートし、別のストーリーJSONへ持ち込めます。移行先ゲームに未定義の装備やスキル・画像URLも自動同梱・補完されます。
-* **Web公開・収益化対応**
-  * PC（右サイドバー300×250×2・下部728×90）およびスマホ（下部固定320×50）の専用アフィリエイト枠を `config/ads.js` で一元管理できます。
-
-### フォルダ構成
-```text
-RPGEngine/
-├── index.html              # エンジン本体・ランチャー・冒険者パスポートUI
-├── css/engine.css          # レスポンシブUI・立ち絵・広告枠スタイル
-├── config/ads.js           # アフィリエイトタグ一元管理設定
-├── js/
-│   ├── engineCore.js       # コアエンジン（マップ・イベント・合成・引継ぎ・バトル）
-│   └── battleRenderer.js   # 汎用バトル描画・透過GIF・魔方陣エンジン
-├── data/
-│   ├── default_story.json  # デフォルトサンプル（草原のスライム討伐依頼）
-│   └── sample_story_2.json # キャラ引継ぎ＆多階層ダンジョン検証用サンプル第2弾
-├── assets/                 # 規格準拠のサンプル画像・音声（tiles/paperdoll/portraits/monsters/effects/audio）
-├── SPEC.md                 # 厳格なアセット＆JSON仕様書
-└── AI_PROMPT_GUIDE.md      # AIにストーリーJSONを書かせるプロンプト集
-```
-
-### クイックスタート（GitHub Pages 公開手順）
-1. このフォルダ一式を新しいGitHubリポジトリにアップロード（Push）します。
-2. リポジトリの **Settings → Pages** を開き、Source を `Deploy from a branch`、Branch を `main` / `/ (root)` にして保存します。
-3. 発行された `https://<username>.github.io/<repo>/` にアクセスすると、デフォルトRPGがすぐ起動します。
-4. 外部JSONをURLで直接シェアする場合は、`https://<username>.github.io/<repo>/?game=https://.../my_story.json` の形式でリンクを共有できます。
-
-### ローカルでの動作テスト
-`index.html` を直接開いても内蔵フォールバックで動作しますが、外部JSON（`data/*.json`）や `$ref` の読込テストを行う場合は簡易ローカルサーバー経由で開いてください。
-```bash
-python3 -m http.server 8000
-# ブラウザで http://localhost:8000/ を開く
-```
-
-### アフィリエイト枠の設定方法
-`config/ads.js` を開き、各スロット（`sideTop` / `sideBottom` / `footerBanner` / `mobileBottom`）の `html` にアフィリエイトタグや広告コードを貼り付けるだけで反映されます。枠を使わない場合は `enabled: false` に設定してください。
-
-### 操作キー
-| 操作 | キー / UI |
-| :--- | :--- |
-| 移動 | 矢印キー / `WASD` / 仮想十字キー |
-| 会話・調べる・決定 | `Enter` / `Space` / クリック |
-| メニュー | `M` |
-| 転送ポイント（ファストトラベル） | `T` |
-| 冒険者パスポート（キャラ引継ぎ） | `P` |
-| デバッグ・フラグ切替 | `D` |
-| 閉じる | `Esc` |
+**[English](#english) | [日本語](#japanese)**
 
 ---
 
-## English Guide
+<a id="english"></a>
+# English
 
-### Overview
-**Open JSON RPG Engine** is a lightweight, dependency-free HTML5 Canvas RPG engine where every map, NPC, dialog, portrait, paper-doll outfit, item, skill, status ailment, enemy, GIF effect, and audio track is loaded dynamically from external JSON.
+**Open JSON RPG Engine** is a browser-based, zero-server, JSON-driven 2D RPG platform designed so anyone can create and share playable RPGs with AI assistance.
 
-* **Infinite Nested World Tree (`worldTree.children`):** Link Overworld → Town → Building → Basement → Dungeon B1F → B2F endlessly with automatic parent-return stack recovery.
-* **Paper-Doll Layered Characters (64×64, 4×4 PNG):** Equip weapons, armor, helmets, shields, and capes on top of base bodies for both heroes/NPCs and humanoid enemies.
-* **Upper-Body Bust Portraits:** Left/right dialog slots with expression sprite sheets and active-speaker highlight.
-* **Adventurer Passport (`open_json_rpg_profile_v1`):** Export your hero, party, equipment, skills, and custom visuals as portable JSON and bring them into completely different story JSON games—missing item/skill/asset definitions are auto-bundled.
-* **AI-First Workflow:** Copy the built-in prompt template from the launcher or `AI_PROMPT_GUIDE.md`, describe your world to an AI, paste the JSON, and play immediately.
-* **Direct Share URL:** Load remote games via `?game=https://raw.githubusercontent.com/.../story.json`.
+### Live Demo & Tools
+* **Play Game (`index.html`):** [https://k1rosan.github.io/RPG-Engine/](https://k1rosan.github.io/RPG-Engine/)
+* **Sample Story (Four Races & Demon Castle):** [Play Sample](https://k1rosan.github.io/RPG-Engine/?game=https://raw.githubusercontent.com/K1roSan/json_test/main/four_races_castle_story.json&lang=en)
+* **Asset Spec Converter (`converter.html`):** [Open Converter](https://k1rosan.github.io/RPG-Engine/converter.html)
+* **Default Assets & JSON Downloads (`downloads.html`):** [Open Downloads](https://k1rosan.github.io/RPG-Engine/downloads.html)
+
+### Key Features
+* **External JSON & `$ref` Loader:** Load custom RPGs via URL (`?game=...`), drag-and-drop, or paste.
+* **Infinite Nested World Tree:** Seamlessly connect Overworld → Towns → Building Interiors → Multi-floor Dungeons.
+* **Paperdoll Layering:** 4-direction walking characters with real-time equipment sprite overlays.
+* **Layered Props & Semi-Transparent Lighting:** Separate bushes, tables, and wall lanterns from ground tiles, with flickering radial light glows and interior/dungeon ambient darkness.
+* **Magic Tomes, Mastery & Observe Learning:** Learn skills from one-time Magic Tomes or by watching Lv.5+ allies in battle (30–50 random uses). Skills grow from Lv.1 (35%) up to Lv.10★ (210% at 300 uses).
+* **Full Bilingual UI (EN / JA) + Auto-Translate Fallback:** Toggle language anytime (`🌐 EN / 日本語`), synced across the game, converter, and downloads pages.
+* **Adventurer Passport (`👤 Transfer Party`):** Export your trained party, equipment, and skill mastery as portable JSON and carry them into another story!
 
 ### Documentation
-* [SPEC.md](./SPEC.md) — Strict Asset Standards, JSON Schema v1.5, Event Commands, and Adventurer Passport specification.
-* [AI_PROMPT_GUIDE.md](./AI_PROMPT_GUIDE.md) — Copy-paste prompt templates for generating playable RPG stories with AI.
+* **[AI_PROMPT_GUIDE.md](./AI_PROMPT_GUIDE.md)** — Step-by-step guide & copy-paste prompts for ChatGPT / Claude / Gemini and image AIs.
+* **[SPEC.md](./SPEC.md)** — Complete technical specification (JSON schema, asset sizes, lighting, mastery, i18n).
 
-### License & Attribution
-Released under the **MIT License**. You are free to fork, host on GitHub Pages, customize affiliate slots, and build commercial or non-commercial RPGs.  
-*Note: Core engine refactoring, sample assets, and documentation were co-authored with AI assistance.*
+---
+---
+
+<a id="japanese"></a>
+# 日本語
+
+**Open JSON RPG Engine** は、サーバー不要・ブラウザだけで動作する外部JSON読み込み型の2D RPGプラットフォームです。AIを使って誰でも簡単にオリジナルRPGや素材を作り、URLひとつで共有して遊べます。
+
+### 公開ページ ＆ ツール
+* **ゲーム本体（`index.html`）:** [https://k1rosan.github.io/RPG-Engine/](https://k1rosan.github.io/RPG-Engine/)
+* **外部連携サンプル（四種族の同盟と悪魔城）:** [サンプルを遊ぶ](https://k1rosan.github.io/RPG-Engine/?game=https://raw.githubusercontent.com/K1roSan/json_test/main/four_races_castle_story.json)
+* **素材規格コンバーター（`converter.html`）:** [コンバーターを開く](https://k1rosan.github.io/RPG-Engine/converter.html)
+* **デフォルト素材ダウンロード（`downloads.html`）:** [ダウンロードページを開く](https://k1rosan.github.io/RPG-Engine/downloads.html)
+
+### 主な機能
+* **外部JSON ＆ `$ref` 読み込み:** URL指定（`?game=...`）、ドラッグ＆ドロップ、貼り付けで即プレイ可能。
+* **無限ネスト・ワールドツリー:** 大陸 → 街 → 建物内部 → 複数階ダンジョンを自由に階層化。
+* **ペーパードール重ね着:** 装備変更がフィールド・バトル・ステータス画面の4方向歩行キャラに即反映。
+* **レイヤー分離オブジェクト ＆ 半透明ライティング:** 植え込み・机・壁掛けランタンを地面から分離し、ゆらめく半透明の光と室内・ダンジョンの環境暗転を表現。
+* **魔導書・習熟度・見取り習得:** 魔導書（1回限り消費）や、習熟Lv.5以上の仲間の技を30〜50回（ランダム）見続けて習得。使い込むほど Lv.1（35%）〜 Lv.10★（300回・210%）へ成長。
+* **日英完全対応 ＆ ブラウザ内蔵AI翻訳フォールバック:** 右上の **🌐 EN / 日本語** ボタンでゲーム・コンバーター・ダウンロード画面を一括切替。
+* **冒険者パスポート（👤 キャラ引継ぎ）:** 育てたパーティ・装備・習熟度を別ストーリーJSONへそのまま持ち運び可能。
+
+### ドキュメント
+* **[AI_PROMPT_GUIDE.md](./AI_PROMPT_GUIDE.md)** — どのAIでも簡単にRPGと素材を作るコツ＆コピペ用プロンプト集。
+* **[SPEC.md](./SPEC.md)** — エンジン完全技術仕様書（JSONスキーマ・素材規格・ライティング・多言語化）。

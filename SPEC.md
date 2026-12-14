@@ -1,51 +1,91 @@
-# Open JSON RPG Engine 規格仕様書 (SPEC v1.5.0)
+# Open JSON RPG Engine — Technical Specification (v1.7.3)
 
-本ドキュメントは、**Open JSON RPG Engine** で扱う画像・音声素材の厳格な規格、およびゲームデータJSON／冒険者パスポートJSONの完全リファレンスです。
+**[English](#english) | [日本語](#japanese)**
 
 ---
 
-## 1. アセット厳格規格（Asset Standard）
+<a id="english"></a>
+# English Specification
 
-すべての素材は透過PNG・透過GIF・WAV/MP3/OGGで用意します。相対パスは `meta.assetBaseUrl` を基準に解決され、`https://` で始まる絶対URLもそのまま利用できます。
+This document defines the exact JSON schema, asset standards, and runtime behavior for **Open JSON RPG Engine (v1.7.3)**. You can feed this document directly to any AI assistant as a reference.
 
-### 1.1 人型キャラクター「ペーパードール（重ね着）」規格
-* **ファイル形式:** 透過PNG（RGBA、背景完全透明 `#00000000`、JPG不可）
-* **シート寸法:** **`256 × 256 px` 固定**（`64 × 64 px` セル × 横4列 × 縦4行）
-  * **行（Row）:** `0: 下(正面)` / `1: 左` / `2: 右` / `3: 上(背面)`
-  * **列（Col）:** `0: 立ち` / `1: 左足前` / `2: 立ち` / `3: 右足前`
-* **セル内アンカー基準（`64 × 64 px`）:**
-  * 左右中心軸: `X = 32`
-  * 足元接地ライン: `Y = 60`（下余白 4px）
-  * 首・肩ライン: `Y = 30`（鎧・服の上端基準）
-  * 頭頂ライン: `Y = 12`（兜・帽子・獣耳用の上余白 12px）
-* **方向別レイヤー合成順（Z-Index）:**
-  * 正面・横（Row 0〜2）: `back → body → face → hair → legs → armor → head → shield → weapon`
-  * 背面（Row 3）: `weapon → shield → body → face → hair → legs → armor → back → head`
+## 1. Root JSON Structure
+```json
+{
+  "engineVersion": "1.5.0",
+  "meta": {
+    "title": "Game Title",
+    "subtitle": "Subtitle",
+    "author": "Author",
+    "assetBaseUrl": "./assets/",
+    "portraitFallbackToSprite": true,
+    "allowProfileImport": true,
+    "observeLearnMin": 30,
+    "observeLearnMax": 50,
+    "observeLearnMinCasterLv": 5,
+    "defaultLang": "en",
+    "languages": ["en", "ja"],
+    "translateApiUrl": ""
+  },
+  "assets": { "tilesets": {}, "paperdoll": {}, "portraits": {}, "effects": {}, "audio": {} },
+  "databases": { "statuses": {}, "items": {}, "skills": {}, "enemies": {}, "actors": {} },
+  "player": { ... },
+  "worldTree": { ... },
+  "i18n": { "ja": { "Source Text": "Translated Text" } }
+}
+```
+* **`$ref` External Loading:** Any object may include `"$ref": "./subfile.json"` (resolved recursively up to depth 16).
 
-### 1.2 上半身（バストアップ）立ち絵規格
-* **ファイル形式:** 透過PNG推奨（ダイアログ上辺に腰・胸下を接地表示）
-* **推奨サイズ:** `320 × 400 px`（縦横比 4:5）
-* **表情シート:** 横 `cols` × 縦 `rows` の等分割シートに対応（例：2表情なら `640 × 400 px`, `cols: 2, rows: 1`）
-* **レイヤー合成立ち絵:** `layers: ["url1.png", "url2.png", ...]` による重ね合わせにも対応
-* **補間設定:** `pixelArt: true` でドット絵クッキリ表示、`false` で滑らか補間
-
-### 1.3 その他アセット規格一覧
-
-| カテゴリ | 形式 | 規格・推奨サイズ | 備考 |
+## 2. Asset Standards
+| Type | Standard Size | Grid / Format | Notes |
 | :--- | :--- | :--- | :--- |
-| **地形タイル** | 透過PNG | **1タイル `48 × 48 px` 固定**、余白ゼロのグリッド | `assets.tilesets.<id>` に `tileSize: 48, cols` を定義 |
-| **モンスター（非着せ替え）** | 透過PNG | 任意正方形（推奨 `128×128`〜`512×512`） | 単体URL、または `cols/rows/col/row` でシート切出し |
-| **魔法・スキルエフェクト** | 透過GIF | 正方形（推奨 `128×128`〜`256×256`） | Blobプリロードで遅延ゼロ再生。`durationMs`, `sizePx`, `blend` 指定可 |
-| **バトル背景** | JPG / PNG | `800 × 240 px` 推奨 | マップの `battleBg` で指定。未指定時は `battleBiome` 自動背景 |
-| **BGM / SE** | WAV / MP3 / OGG | BGMはループ対応、SEは短尺 | `assets.audio` にID登録して参照 |
+| **Paperdoll Body / Equip** | `256×256` (or `512×512`) | 4×4 (`64×64`/cell), Transparent PNG | Row 0: Down, Row 1: Left, Row 2: Right, Row 3: Up. Auto-strips opaque white outer bg. |
+| **Tileset (Standard)** | `192×96` | 4×2 (`48×48`/tile) | Row 0: Terrain, Row 1: Exit/Overlay objects. |
+| **Tileset (Extended Town)** | `192×192` | 4×4 (`48×48`/tile) | Set `"cols": 4, "rows": 4`. Transparent props (`[1,1],[2,1],[3,1],[1,3],[2,3],[3,3]`) are used in `objects`. |
+| **Portraits** | `320×400` / `640×400` | 1×1 or `cols×rows` sheet | Supports `expressions: { "normal": [0,0], "smile": [1,0] }`. |
+| **Monsters / Effects / Audio** | `128×128` / `256×256` | PNG / Animated GIF / WAV | Effects play over battle targets with optional magic circle. |
+
+## 3. Databases (`databases`)
+* **`items`**:
+  * Types: `"weapon"`, `"armor"`, `"head"`, `"shield"`, `"legs"`, `"back"`, `"consumable"`, `"book"`.
+  * Equipment: `"stats": { "atk", "def", "matk", "mdef", "spd", "maxHp", "maxMp" }`, `"layerSprite": "<paperdollKey>"`.
+  * **Magic Tomes / Skill Books:** `"type": "book"`, `"teachesSkill": "<skillId>"`, `"consumeOnRead": true`.
+* **`skills`**:
+  * `"category"`: `"magic"` | `"skill"`, `"target"`: `"enemySingle"` | `"enemyAll"` | `"allyAll"` | `"allySingle"`.
+  * `"effectType"`: `"damage"` | `"heal"`, `"power"`, `"scaling": { "atk", "matk" }`, `"mpCost"`, `"effectGif"`, `"se"`.
+  * **Mastery System:** Lv.1 (0 uses, **35%**) → Lv.2 (6, 50%) → Lv.3 (15, 65%) → Lv.4 (28, 80%) → **Lv.5 (45, 100% — unlocks ally observation)** → Lv.6 (70, 118%) → Lv.7 (105, 138%) → Lv.8 (155, 160%) → Lv.9 (220, 182%) → **Lv.10★ (300 uses, 210%)**.
+  * **Observe Learning:** When a caster uses a **Lv.5+** skill, surviving allies who don't know it increment their observation count and learn it at a unique random threshold (`30–50`). Set `"learnableByWatch": false` to exclude a skill.
+* **`enemies`**: `"renderType": "sprite" | "paperdoll"`, `"stats": { "hp", "atk", "def", "matk", "spd" }`, `"skills"`, `"rewardGold"`, `"rewardSp"`, `"scoutable"`.
+
+## 4. World Tree, Layered Objects, Lighting & NPCs
+* **Rendering Layer Order (Back → Front):**
+  1. Base `grid` tiles (`tileLegend`)
+  2. Child entries (`childrenEntries`), `waypoints`, `warps`
+  3. Ground/Mid `objects` (`layer` omitted or `"mid"`) — chests, bushes, tables, fences
+  4. Characters (Player & NPCs, Y-sorted)
+  5. Above-character `objects` (`"layer": "above"`) — wall lanterns, arches
+  6. **Lighting Layer:** `ambientDarkness` (`0.0–0.85`) with carved light holes + additive semi-transparent radial glows from object `light`, map `lights`, tile `light`, waypoints, and warps.
+* **Object Properties:**
+  * `id`, `type` (`"chest"` | `"prop"`), `x`, `y`, `tile: [col, row]`, `passable: false`, optional `tileset`, `layer: "above"`, `offsetX`, `offsetY`, `alpha`, `when`.
+  * `light`: `{ "radius": 160, "alpha": 0.36, "color": "#ffb84d", "flicker": true, "offsetX": 0, "offsetY": 0 }`.
+* **NPC Properties:**
+  * `idleWalk`: `true` by default (continuous 4-frame idle stepping with staggered phase).
+  * `wander`: `true`, `wanderRadius`: `3` (safe roaming; avoids player, exits, doors, warps, waypoints, and spawn points).
+
+## 5. Multilingual & Adventurer Passport
+* **Language Resolution Order:** Inline object `val[lang]` → `game.i18n[lang][text]` → `localStorage` translation cache → Browser built-in Translator API (`Translator` / `ai.translator`) → `meta.translateApiUrl` → Source text.
+* **URL Parameters:** `?game=<jsonUrl>&lang=en` (or `ja`).
+* **Adventurer Passport (`open_json_rpg_profile_v1`):** Exports/imports party, roster, equipment, inventory, skill mastery, and embedded definitions/assets across different story JSONs.
 
 ---
+---
 
-## 2. ゲームデータJSONスキーマ（v1.5.0）
+<a id="japanese"></a>
+# 日本語 技術仕様書 (v1.7.3)
 
-### 2.1 ルート構造 ＆ `$ref` 外部参照
-JSON内の任意のオブジェクトで `{ "$ref": "./path/to/file.json" }` を使うと、エンジンが再帰的に外部JSONを取得・展開します。同じオブジェクト内に他のキーを書くと、外部ファイルの内容を上書きできます（例：外部NPCの配置座標だけ上書き）。
+このドキュメントは **Open JSON RPG Engine（v1.7.3）** のJSONスキーマ・素材規格・描画仕様を定義しています。AIにそのまま読み込ませて仕様書として参照させることも可能です。
 
+## 1. ルートJSON構造
 ```json
 {
   "engineVersion": "1.5.0",
@@ -56,134 +96,57 @@ JSON内の任意のオブジェクトで `{ "$ref": "./path/to/file.json" }` を
     "assetBaseUrl": "./assets/",
     "portraitFallbackToSprite": true,
     "allowProfileImport": true,
-    "profileImportRules": { "keepGold": true, "maxStatCap": 999 }
+    "observeLearnMin": 30,
+    "observeLearnMax": 50,
+    "observeLearnMinCasterLv": 5,
+    "defaultLang": "ja",
+    "languages": ["ja", "en"],
+    "translateApiUrl": ""
   },
   "assets": { "tilesets": {}, "paperdoll": {}, "portraits": {}, "effects": {}, "audio": {} },
   "databases": { "statuses": {}, "items": {}, "skills": {}, "enemies": {}, "actors": {} },
-  "player": {
-    "actorId": "hero",
-    "startMapId": "town_guild_hall",
-    "startPos": { "x": 6, "y": 8 },
-    "initialGold": 120,
-    "initialSp": 10,
-    "initialInventory": [{ "id": "potion", "qty": 3 }],
-    "initialFlags": {},
-    "initialVars": {}
-  },
-  "worldTree": { "...": "ルートマップ（無限ネスト）" }
+  "player": { ... },
+  "worldTree": { ... },
+  "i18n": { "en": { "日本語原文": "English Text" } }
 }
 ```
+* **`$ref` 外部JSON読み込み:** 任意のオブジェクトに `"$ref": "./sub.json"` を記述でき、最大16階層まで再帰的に結合されます。
 
-### 2.2 無限ネスト・マップノード仕様（`worldTree`）
-各マップノードは `children` 配列の中に好きなだけ子マップを入れ子にできます。
+## 2. アセット規格
+| 種別 | 推奨サイズ | グリッド / 形式 | 備考 |
+| :--- | :--- | :--- | :--- |
+| **ペーパードール素体・装備** | `256×256`（または `512×512`） | 4×4（1コマ `64×64`）透過PNG | 0行目:下 / 1行目:左 / 2行目:右 / 3行目:上。外周白背景は自動透過。 |
+| **標準タイルシート** | `192×96` | 4×2（1マス `48×48`） | 1段目:地形 / 2段目:出口・重ねオブジェクト。 |
+| **拡張街タイルシート** | `192×192` | 4×4（1マス `48×48`） | `"cols": 4, "rows": 4` を指定。透過オブジェクト（宝箱・柵・魔法陣・机・植え込み・ランタン）は `objects` で配置。 |
+| **上半身立ち絵** | `320×400` / `640×400` | 1×1 または `cols×rows` | `expressions: { "normal": [0,0], "smile": [1,0] }` 対応。 |
+| **モンスター・GIF・音声** | `128×128` / `256×256` | PNG / 透過GIF / WAV | 魔法GIFは対象上に再生（魔法陣演出付き）。 |
 
-| キー | 型 | 説明 |
-| :--- | :--- | :--- |
-| `id` | string | **必須。** 全マップ中で一意のID |
-| `name` | string | HUDや移動通知に表示するマップ名 |
-| `bgm` | string | `assets.audio` のID（またはURL） |
-| `battleBiome` | string | `grass` / `forest` / `desert` / `volcano` / `snow` / `dungeon` / `town` 等 |
-| `battleBg` | string | 任意のバトル背景画像URL（任意） |
-| `tileset` | string | `assets.tilesets` のID |
-| `tileLegend` | object | 文字1字 → `{ "tile": [col, row], "passable": true/false, "biome": "..." }` |
-| `grid` | string[] | マップ地形文字列の配列 |
-| `spawnFromParent` | object | 親マップから入った時の出現座標 `{ "x", "y", "dir" }` |
-| `exitTiles` | array | 踏むと親マップへ戻る座標配列 `[{ "x", "y" }]` |
-| `objects` | array | 宝箱 (`type: "chest"`) や障害物 (`type: "prop"`)。`when` でフラグ出現制御可 |
-| `npcs` | array | NPC定義配列。`states` によりフラグ・変数でセリフ/表情/見た目が変化 |
-| `tileEvents` | array | イベント床（`trigger`: `"onStep"` / `"onInspect"` / `"onEnterMap"`, `once`, `when`, `events`） |
-| `warps` | array | 直接ワープ床（`x, y, targetMapId, targetX, targetY, targetDir, se, when, failMessage`） |
-| `waypoints` | array | 転送ポイント拠点（`id, name, x, y, tile, unlockedByDefault, unlockMessage`） |
-| `encounters` | object | `{ "rate": 0.15, "groups": [{ "enemies": ["slime"], "weight": 60 }] }` |
-| `children` | array | 子マップ接続配列：`{ "entryOnParent": {"x","y","tile","label"}, "returnToParent": {"x","y","dir"}, "map": {...} }` |
+## 3. データベース（`databases`）
+* **`items`**:
+  * `type`: `"weapon"`, `"armor"`, `"head"`, `"shield"`, `"legs"`, `"back"`, `"consumable"`, `"book"`。
+  * 装備は `stats`（`atk`, `def`, `matk`, `mdef`, `spd`, `maxHp`, `maxMp`）と `layerSprite` を設定。
+  * **魔導書・指南書:** `"type": "book"`, `"teachesSkill": "<スキルID>"`, `"consumeOnRead": true`。
+* **`skills`**:
+  * `category`: `"magic"` | `"skill"`、`target`: `"enemySingle"` | `"enemyAll"` | `"allyAll"` | `"allySingle"`。
+  * **習熟度テーブル:** Lv.1（0回・**35%**）→ Lv.2（6回・50%）→ Lv.3（15回・65%）→ Lv.4（28回・80%）→ **Lv.5（45回・100%／見取り指導解禁）** → Lv.6（70回・118%）→ Lv.7（105回・138%）→ Lv.8（155回・160%）→ Lv.9（220回・182%）→ **Lv.10★（300回・210%）**。
+  * **見取り習得:** 習熟 **Lv.5以上** の術者が技を使うたび、未習得の生存メンバーが個別のランダム回数（30〜50回）で見取り習得。除外したい技は `"learnableByWatch": false`。
+* **`enemies`**: `renderType`: `"sprite"` | `"paperdoll"`、`stats`、`skills`、`rewardGold`、`rewardSp`、`scoutable`。
 
----
+## 4. ワールドツリー・レイヤー分離・ライティング・NPC
+* **描画レイヤー順（奥 → 手前）:**
+  1. 地面・壁タイル（`grid` + `tileLegend`）
+  2. 子マップ入口（`childrenEntries`）・`waypoints`・`warps`
+  3. 通常 `objects`（`layer` 未指定）— 宝箱・植え込み・机・柵など
+  4. キャラクター（主人公・NPC、Y座標ソート）
+  5. 上層 `objects`（`"layer": "above"`）— 壁掛けランタン・アーチなど
+  6. **半透明ライティング層:** `ambientDarkness`（`0.0〜0.85`）の環境暗転＋光源くり抜き＋加算合成のゆらぎ光（オブジェクト `light`、マップ `lights`、窓タイル `light`、転送陣）。
+* **オブジェクト設定:**
+  * `id`, `type` (`"chest"` | `"prop"`), `x`, `y`, `tile: [col, row]`, `passable: false`, 任意で `tileset`, `layer: "above"`, `offsetX`, `offsetY`, `alpha`, `when`, `light`。
+* **NPC設定:**
+  * `idleWalk`: デフォルト `true`（位相ずらし付きの常時足踏みアニメーション）。
+  * `wander`: `true`, `wanderRadius`: `3`（プレイヤー・出口・扉・ワープ・転送陣・スポーン地点を避けて安全にランダム歩行）。
 
-## 3. 条件判定（`when`）＆ テンプレート展開
-
-NPCの `states`、オブジェクト、ワープ床、イベント床、各イベントコマンドで共通の `when` 条件を使用できます。
-
-```json
-"when": {
-  "flags": { "quest_accepted": true, "boss_defeated": false },
-  "varsGte": { "slime_kills": 2 },
-  "varsLte": { "alert_level": 5 },
-  "varsEq": { "rank": 1 },
-  "hasItem": ["ancient_key"]
-}
-```
-* **テキスト変数展開:** `dialog` や `toast` のテキスト内で `{{vars.変数名}}`, `{{flags.フラグ名}}`, `{{gold}}`, `{{sp}}`, `{{player.name}}` が実行時に置換されます。
-
----
-
-## 4. イベントコマンド一覧（`events`）
-
-| `type` | 主なパラメータ | 動作 |
-| :--- | :--- | :--- |
-| `dialog` | `speaker`, `text`, `portrait`, `expression`, `portraitSide` (`"left"\|"right"`), `flipX`, `keepOpposite` | 上半身立ち絵付き会話表示 |
-| `choice` | `text`, `options: [{ "label", "events": [...] }]` | 選択肢を表示し、選んだ分岐を実行 |
-| `setFlag` | `flag`, `value` (true/false) | フラグを設定 |
-| `setVar` / `incVar` | `var`, `value` / `amount` | 変数を設定・加算 |
-| `if` | `when`, `then: [...]`, `else: [...]` | 条件分岐を実行 |
-| `healAll` | なし | パーティ全員のHP/MP・状態異常を全回復 |
-| `damageParty` | `amount`, `se` | パーティ全員にダメージ（毒沼・罠床など） |
-| `giveGold` | `amount` | 所持金を増減 |
-| `giveItem` / `takeItem` | `itemId`, `qty` | アイテム付与・消費 |
-| `shop` | `speaker`, `text`, `items: ["itemId", ...]` | ショップ選択肢を表示 |
-| `inn` | `speaker`, `text`, `cost` | 宿屋（宿泊＆全回復） |
-| `recruit` | `actorId` または `actor: {...}` | 仲間をパーティ（最大4人、超過時は待機）へ加入 |
-| `battle` | `enemies: ["id", ...]`, `canEscape`, `onWin: [...]`, `onLose: [...]` | イベント戦闘・ボス戦を実行 |
-| `warp` | `targetMapId`, `targetX`, `targetY`, `targetDir`, `se`, `healAll` | 任意マップ・座標へ強制転送 |
-| `playBgm` / `playSe` | `bgm` / `se` | BGM切替・効果音再生 |
-| `toast` | `text` | 画面上部へトースト通知を表示 |
-
----
-
-## 5. データベース仕様（装備・スキル・状態異常・敵）
-
-* **アイテム・装備 (`databases.items`):**
-  * `type`: `"consumable" | "weapon" | "armor" | "head" | "legs" | "shield" | "back" | "key"`
-  * 装備品は `stats: { atk, def, matk, mdef, spd, maxHp, maxMp }` と `layerSprite`（ペーパードールIDまたはURL）を指定。
-  * 消費アイテムは `healHp`, `cureStatuses: ["poison"]` を指定。
-* **スキル・魔法 (`databases.skills`):**
-  * `target`: `"enemySingle" | "enemyAll" | "allyAll"`
-  * `effectType`: `"damage" | "heal"`
-  * `mpCost`, `power`, `scaling: { atk, matk }`, `effectGif`, `magicCircle: { colorMain, colorSub }`, `se`, `applyStatus: { id, chance, duration }`, `cureStatuses`
-* **状態異常 (`databases.statuses`):**
-  * `name`, `icon`, `color`, `turnDamagePercent` (毎ターン最大HP割合ダメージ), `skipTurnChance` (行動不能確率 `0.0〜1.0`), `statMod: { atk, def, matk }`, `defaultDuration`, `persistAfterBattle`
-* **敵 (`databases.enemies`):**
-  * `renderType`: `"sprite"`（通常モンスター画像）または `"paperdoll"`（着せ替え人型敵）
-  * `onDefeat`: 撃破時に実行される `incVar` / `setFlag` 配列（討伐クエスト集計用）
-
----
-
-## 6. 冒険者パスポート規格（`open_json_rpg_profile_v1`）
-
-別ゲーム間でのキャラクター・仲間・装備引継ぎ用JSONフォーマットです。
-
-```json
-{
-  "schema": "open_json_rpg_profile_v1",
-  "engineVersion": "1.5.0",
-  "originTitle": "元のゲームタイトル",
-  "profile": {
-    "gold": 450,
-    "sp": 25,
-    "party": [ /* 主人公＋同行仲間最大3名 */ ],
-    "roster": [ /* 待機メンバー */ ],
-    "inventory": [{ "id": "iron_mail", "qty": 1 }]
-  },
-  "embeddedDefs": {
-    "items": { /* 所持・装備中アイテムの定義を自動同梱 */ },
-    "skills": { /* 習得スキルの定義を自動同梱 */ },
-    "statuses": { /* 関連状態異常定義を自動同梱 */ },
-    "assets": {
-      "paperdoll": { /* 絶対URL解決済みペーパードール画像 */ },
-      "portraits": { /* 絶対URL解決済み立ち絵 */ },
-      "effects": { /* 絶対URL解決済み魔法GIF */ },
-      "audio": { /* 絶対URL解決済みSE */ }
-    }
-  }
-}
-```
-* **安全マージ規則:** 移行先ゲームにすでに同IDの定義がある場合は移行先を優先し、存在しないIDのみ `embeddedDefs` から補完します。ストーリー進行フラグ（`flags` / `vars`）やマップ座標は持ち込まれないため、新シナリオを壊しません。
+## 5. 多言語化・冒険者パスポート
+* **翻訳の解決順:** インライン `{ja, en}` → `game.i18n[lang]` → `localStorage` キャッシュ → ブラウザ内蔵AI翻訳（Translator API） → `meta.translateApiUrl` → 原文。
+* **URLパラメータ:** `?game=<JSONのURL>&lang=en`（または `ja`）。
+* **冒険者パスポート（`open_json_rpg_profile_v1`）:** パーティ・待機仲間・装備・所持品・習熟度・関連アセット定義を同梱して別のストーリーJSONへ引き継ぎ可能。
